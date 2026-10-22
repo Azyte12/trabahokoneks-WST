@@ -1,0 +1,44 @@
+
+<?php
+
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+use App\Http\Middleware\EnsureUserHasRole;
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withRouting(
+        web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
+        commands: __DIR__.'/../routes/console.php',
+        health: '/up',
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+
+        // Enable Sanctum session authentication
+        $middleware->statefulApi();
+
+        // Register role middleware
+        $middleware->alias([
+            'role' => EnsureUserHasRole::class,
+        ]);
+
+        // Prevent unauthenticated requests from
+        // looking for an undefined login route.
+        $middleware->redirectGuestsTo(function (Request $request) {
+            return null;
+        });
+
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+
+        // Always return JSON for API routes
+        $exceptions->shouldRenderJsonWhen(
+            fn (Request $request, \Throwable $e) =>
+                $request->is('api/*') ||
+                $request->expectsJson()
+        );
+
+    })
+    ->create();
