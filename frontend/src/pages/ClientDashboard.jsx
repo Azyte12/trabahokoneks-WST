@@ -1,0 +1,193 @@
+import OperationsPanel from '../components/OperationsPanel';
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import ClientCheckoutPanel from "../components/ClientCheckoutPanel";
+import api from "../api/axios";
+import WorkerMap from "../components/WorkerMap";
+import "./ClientDashboard.css";
+
+// Worker cards now use the authenticated Laravel API.
+// Ratings and distances are intentionally omitted until those endpoints exist.
+const SidebarItem = ({ icon, label, active, onClick }) => (
+  <button type="button" className={`hc-nav-item ${active ? "hc-nav-active" : ""}`} onClick={onClick}>
+    <span aria-hidden="true">{icon}</span><span>{label}</span>
+  </button>
+);
+
+export default function ClientDashboard() {
+  const navigate = useNavigate();
+  const { section: routeSection } = useParams();
+  const destinations = {"Find workers":"dashboard","My requests":"requests","Messages":"messages","Saved workers":"saved","Payments":"payments","Settings":"settings","Notifications":"notifications","Support":"support"};
+  const currentSection = Object.entries(destinations).find(([,slug]) => slug === (routeSection || "dashboard"))?.[0] || "Find workers";
+  const onlySaved = currentSection === "Saved workers";
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("All trades");
+  const [sort, setSort] = useState("nearest");
+  const [saved, setSaved] = useState([]);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [rawWorkers, setRawWorkers] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [loadingWorkers, setLoadingWorkers] = useState(true);
+  const [workerError, setWorkerError] = useState("");
+  const [origin, setOrigin] = useState(null);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 2;
+
+  useEffect(() => {
+    let active = true;
+    setLoadingWorkers(true);
+    api.get("/api/workers")
+      .then(({ data }) => {
+        if (!active) return;
+        setRawWorkers(Array.isArray(data.data) ? data.data : []);
+        setTotal(Number(data.total ?? data.data?.length ?? 0));
+        setOrigin(data.origin || null);
+        setWorkerError("");
+      })
+      .catch((error) => {
+        if (active) setWorkerError(error.response?.data?.message || "Unable to load workers from Laravel.");
+      })
+      .finally(() => { if (active) setLoadingWorkers(false); });
+    return () => { active = false; };
+  }, []);
+
+  const categories = useMemo(() => [
+    "All trades",
+    ...new Set(rawWorkers.flatMap(w => (w.skills || []).map(s => s.category_name)))
+  ], [rawWorkers]);
+
+
+  const workers = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return rawWorkers
+      .filter(w => {
+        const skillNames = (w.skills || []).map(s => s.category_name);
+        return (category === "All trades" || skillNames.includes(category))
+          && (!query || [w.full_name, w.bio, ...skillNames].join(" ").toLowerCase().includes(query))
+          && (!onlySaved || saved.includes(w.worker_id));
+      })
+      .sort((a, b) => sort === "price"
+        ? Number(a.base_rate ?? Infinity) - Number(b.base_rate ?? Infinity)
+        : sort === "name"
+          ? a.full_name.localeCompare(b.full_name)
+          : Number(b.ranking_score ?? 0) - Number(a.ranking_score ?? 0));
+  }, [rawWorkers, search, category, sort, saved, onlySaved]);
+
+  // Pagination changes cards only; the map continues displaying ALL filtered workers.
+  const pages = Math.max(1, Math.ceil(workers.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pages);
+  const pagedWorkers = workers.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  useEffect(() => { setPage(1); }, [search, category, sort, onlySaved]);
+
+  const toggleSaved = (id) => setSaved(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  const goDemo = (name) => navigate(`/client/${destinations[name] || "dashboard"}`);
+  const logout = async () => {
+    try {
+      await api.post("/logout");
+      navigate("/login", { replace: true });
+    } catch (error) {
+      setNotice(error.response?.data?.message || "Logout failed. Please try again.");
+    }
+  };
+  const chooseNav = (name) => {
+    setMenuOpen(false);
+    if (name === "Logout") logout();
+    else goDemo(name);
+  };
+
+  return (
+    <div className="hc-shell">
+      <header className="hc-topbar">
+        <div className="hc-brand"><span className="hc-logo" aria-hidden="true">🔧</span><span><strong>Hanaply</strong><small>SERVICE NETWORK</small></span></div>
+        <div className="hc-crumb">Bongabong, Oriental Mindoro <span>/</span> Find skilled workers</div>
+        <div className="hc-account"><button type="button" className="hc-icon-btn" onClick={() => goDemo("Notifications")} aria-label="Notifications">♧</button><span className="hc-avatar">C</span><span className="hc-account-text">Client portal</span><button type="button" className="hc-menu-btn" onClick={() => setMenuOpen(v => !v)} aria-expanded={menuOpen}>☰</button></div>
+      </header>
+      <div className="hc-location-strip">Bongabong, Oriental Mindoro <span>Client portal</span></div>
+      <aside className={`hc-sidebar ${menuOpen ? "hc-sidebar-open" : ""}`}>
+        <div className="hc-side-label">CLIENT WORKSPACE</div>
+        <SidebarItem icon="⌖" label="Find workers" active={currentSection === "Find workers"} onClick={() => chooseNav("Find workers")} />
+        <SidebarItem icon="▤" label="My requests" active={currentSection === "My requests"} onClick={() => chooseNav("My requests")} />
+        <SidebarItem icon="◉" label="Messages" active={currentSection === "Messages"} onClick={() => chooseNav("Messages")} />
+        <SidebarItem icon="♡" label="Saved workers" active={onlySaved} onClick={() => chooseNav("Saved workers")} />
+        <SidebarItem icon="▣" label="Payments" active={currentSection === "Payments"} onClick={() => chooseNav("Payments")} />
+        <SidebarItem icon="⚙" label="Settings" active={currentSection === "Settings"} onClick={() => chooseNav("Settings")} />
+        <div className="hc-side-bottom"><strong>Need help?</strong><p>Booking and support will be connected in a later phase.</p><button type="button" onClick={() => goDemo("Support")}>Contact support →</button></div>
+        <button type="button" className="hc-signout" onClick={logout}>↪ Log out</button>
+      </aside>
+      <main className="hc-main">
+      {!(["Find workers", "Saved workers"].includes(currentSection)) ? (
+        <OperationsPanel role="client" section={currentSection === "My requests" ? "My Requests" : currentSection} />
+      ) : <>
+        <div className="hc-intro"><div><span className="hc-eyebrow">LOCAL SERVICE PROVIDERS</span><h1>{onlySaved ? "Your saved workers" : "Find the right worker nearby"}</h1><p>Browse worker profiles, skills and base rates from Hanaply.</p></div><button className="hc-outline hc-saved-desktop" onClick={() => chooseNav(onlySaved ? "Find workers" : "Saved workers")}>{onlySaved ? "← All workers" : `♡ Saved workers (${saved.length})`}</button></div>
+        <div className="hc-search-panel">
+          <div className="hc-location-input"><small>YOUR LOCATION</small><strong>📍 Bongabong, Oriental Mindoro</strong></div>
+          <label className="hc-search-box"><span aria-hidden="true">⌕</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="What do you need help with?" aria-label="Search workers by name or service" />{search && <button onClick={() => setSearch("")} aria-label="Clear search">×</button>}</label>
+          <div className="hc-categories">{categories.map(c=><button key={c} className={category===c ? "hc-chip hc-chip-on" : "hc-chip"} onClick={()=>setCategory(c)}>{c}</button>)}</div>
+        </div>
+        <div className="hc-demo-note"><strong>Live database profiles:</strong> Worker details, ratings, completed jobs and ranking come from Laravel. Missing history reduces ranking scores. Map markers show workers with coordinates; client location uses a saved address or Bongabong reference point.</div>
+        {notice && <div role="status" className="hc-notice">{notice}<button type="button" onClick={()=>setNotice("")} aria-label="Dismiss notice">×</button></div>}
+        {loadingWorkers && <p role="status">Loading workers from Laravel...</p>}
+        {workerError && <div role="alert" className="hc-notice">{workerError}</div>}
+        <div className="hc-content">
+          <section className="hc-map-card" aria-label="Interactive worker map">
+            <div className="hc-map-top"><span className="hc-pill">● {workers.length} FILTERED WORKERS</span><span>{origin?.label || "Bongabong reference"}</span><span className="hc-map-top-right">Live map</span></div>
+            <div style={{height: "520px", minHeight: "400px", width: "100%"}}>
+              <WorkerMap workers={workers} origin={origin} />
+            </div>
+            <p style={{padding: "8px 12px",fontSize:12,margin:0}}>Map pins reflect all filtered workers, regardless of which card page is selected. Workers without coordinates cannot be plotted.</p>
+          </section>
+          <section className="hc-results" aria-label="Worker results"><div className="hc-results-head"><div><strong>{workers.length} matching workers</strong><small>{total} in database · showing {Math.min(PAGE_SIZE, workers.length)} per page</small></div><select aria-label="Sort workers" value={sort} onChange={e=>setSort(e.target.value)}><option value="nearest">Highest ranked</option><option value="price">Lowest base rate</option><option value="name">Name A–Z</option></select></div>
+            <div className="hc-worker-list">
+              {!loadingWorkers && !workerError && pagedWorkers.map(w => {
+                const name = w.full_name || "Unnamed worker";
+                const initials = name.trim().split(/\s+/).slice(0, 2).map(p => p[0]).join("").toUpperCase();
+                const skills = (w.skills || []).map(item => item.category_name);
+                const isSaved = saved.includes(w.worker_id);
+                const available = Boolean(Number(w.is_available));
+                return (
+                  <article key={w.worker_id} className="hc-worker-card">
+                    <div className="hc-worker-heading">
+                      <div className="hc-worker-avatar hc-mint">{initials}</div>
+                      <div>
+                        <h2>{name}</h2>
+                        <p>{skills.length ? skills.join(" · ") : "No skills listed"}</p>
+                      </div>
+                      <button className={`hc-heart ${isSaved ? "hc-heart-on" : ""}`}
+                        onClick={() => toggleSaved(w.worker_id)}
+                        aria-label={`${isSaved ? "Unsave" : "Save"} ${name}`}
+                        aria-pressed={isSaved}>{isSaved ? "♥" : "♡"}</button>
+                    </div>
+                    <div className="hc-worker-stats">
+                      <span>{w.years_experience ?? "—"} yrs · {w.rating_avg == null ? "Not yet rated" : `★ ${Number(w.rating_avg).toFixed(1)} (${w.rating_count})`}</span>
+                      <strong>{w.base_rate == null ? "Rate not set" : `₱${Number(w.base_rate).toFixed(2)} base rate`}</strong>
+                    </div>
+                    <p style={{fontSize:12,margin:"8px 0"}}><strong>Ranking score: {w.ranking_score ?? "—"}/100</strong> · {w.completed_jobs ?? 0} completed jobs · {w.distance_km == null ? "Distance unavailable" : `${w.distance_km} km from reference`}</p>
+                    <div className="hc-worker-availability">
+                      <small>LIVE PROFILE STATUS</small>
+                      <div><span>{available ? "● Available" : "○ Unavailable"}</span>
+                        <small>Verification: {w.verification_status || "Unknown"}</small></div>
+                    </div>
+                    {w.bio && <p style={{margin:"10px 0",fontSize:13}}>{w.bio}</p>}
+                    <button className="hc-book" onClick={() => setNotice(`Booking ${name} will be available after service requests are connected to Laravel.`)}>▣ Book Request</button>
+                  </article>
+                );
+              })}
+              {!loadingWorkers && !workerError && workers.length === 0 &&
+                <div className="hc-empty">No workers match your filters, or this page has no worker records.</div>}
+            {workers.length > PAGE_SIZE && (
+              <nav aria-label="Worker card pagination" style={{display:"flex",justifyContent:"center",alignItems:"center",gap:8,padding:"16px 5px",flexWrap:"wrap"}}>
+                <button type="button" className="hc-outline" disabled={currentPage === 1} onClick={() => setPage(n => Math.max(1,n-1))}>← Previous</button>
+                <span>Page {currentPage} of {pages}</span>
+                <button type="button" className="hc-outline" disabled={currentPage === pages} onClick={() => setPage(n => Math.min(pages,n+1))}>Next →</button>
+              </nav>
+            )}
+            </div>
+          </section>
+        </div>
+      </>}
+      </main>
+      <nav className="hc-mobile-nav" aria-label="Client navigation"><button onClick={()=>chooseNav("Find workers")}>⌖<span>Find workers</span></button><button onClick={()=>chooseNav("My requests")}>▤<span>Requests</span></button><button onClick={()=>chooseNav("Messages")}>◉<span>Messages</span></button><button onClick={()=>setMenuOpen(v=>!v)}>☰<span>More</span></button></nav>
+    </div>
+  );
+}
