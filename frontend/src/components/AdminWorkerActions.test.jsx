@@ -25,12 +25,27 @@ test('Admin changes account status with a required reason', async () => {
 test('Admin adds a category with an audit reason', async () => {
   api.post.mockResolvedValue({data:{message:'Category saved.'}});
   render(<AdminManagementPanel section="Rates & categories" />);
+  await waitFor(() => expect(api.get).toHaveBeenCalledWith('/api/skill-categories',expect.objectContaining({params:expect.objectContaining({page:1})})));
   fireEvent.click(screen.getByRole('button',{name:'Add service category'}));
   await waitFor(() => expect(screen.getByRole('button',{name:'Save category'})).toBeEnabled());
   fireEvent.change(screen.getByLabelText('Category name'),{target:{value:'Gardening'}});
   fireEvent.change(screen.getByLabelText('Reason'),{target:{value:'New local service'}});
   fireEvent.click(screen.getByRole('button',{name:'Save category'}));
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/admin/categories',expect.objectContaining({category_name:'Gardening',reason:'New local service',is_active:true})));
+});
+
+test('Admin browses category pages and can inspect an inactive category', async () => {
+  const firstPage=Array.from({length:10},(_,index)=>({category_id:index+1,category_name:`Service ${index+1}`,description:'Local service',is_active:true}));
+  api.get.mockResolvedValueOnce({data:{data:firstPage,from:1,to:10,total:11,last_page:2,next_page_url:'/api/skill-categories?page=2'}})
+    .mockResolvedValueOnce({data:{data:[{category_id:11,category_name:'Retired service',description:'No longer offered',is_active:false}],from:11,to:11,total:11,last_page:2,next_page_url:null}});
+  render(<AdminManagementPanel section="Rates & categories" />);
+  await screen.findByText('Service 1');
+  fireEvent.click(screen.getByRole('button',{name:'Next'}));
+  await screen.findByText('Retired service');
+  expect(api.get).toHaveBeenLastCalledWith('/api/skill-categories',expect.objectContaining({params:expect.objectContaining({page:2})}));
+  expect(screen.getByRole('button',{name:'Next'})).toBeDisabled();
+  fireEvent.click(screen.getByRole('button',{name:'Edit Retired service'}));
+  expect(screen.getByLabelText('Active')).not.toBeChecked();
 });
 
 test('Worker working hours are sent to the schedule API', async () => {

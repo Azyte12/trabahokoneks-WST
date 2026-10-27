@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\QuotationController;
 use App\Http\Controllers\Api\WorkerController;
 use App\Http\Controllers\Api\WorkerOnboardingController;
 use App\Http\Controllers\Api\WorkerScheduleController;
+use App\Http\Controllers\SkillCategoryController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -31,6 +32,8 @@ Route::middleware(['auth:sanctum', 'active'])->get(
 );
 
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
+    Route::apiResource('skill-categories', SkillCategoryController::class)
+        ->only(['index', 'show'])->parameters(['skill-categories' => 'skillCategory']);
     Route::get('/admin/accounts', [AdminManagementController::class, 'accounts']);
     Route::patch('/admin/accounts/{userId}/status', [AdminManagementController::class, 'accountStatus']);
     Route::post('/admin/requests/{requestId}/cancel', [AdminManagementController::class, 'cancelBooking']);

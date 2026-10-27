@@ -3,47 +3,27 @@
 namespace App\Http\Controllers;
 
 use App\Models\SkillCategory;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class SkillCategoryController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    private const PUBLIC_FIELDS = ['category_id', 'category_name', 'description', 'is_active'];
+
+    public function index(Request $request): JsonResponse
     {
-        //
+        $categories = SkillCategory::query()->select(self::PUBLIC_FIELDS);
+        if ($request->user()->role !== 'admin') {
+            $categories->where('is_active', true);
+        }
+
+        return response()->json($categories->orderBy('category_name')->orderBy('category_id')->paginate(10));
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
+    public function show(Request $request, SkillCategory $skillCategory): JsonResponse
     {
-        //
-    }
+        abort_unless($request->user()->role === 'admin' || $skillCategory->is_active, 404);
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(SkillCategory $skillCategory)
-    {
-        //
-    }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, SkillCategory $skillCategory)
-    {
-        //
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(SkillCategory $skillCategory)
-    {
-        //
+        return $this->ok('Service category retrieved.', $skillCategory->only(self::PUBLIC_FIELDS));
     }
 }
