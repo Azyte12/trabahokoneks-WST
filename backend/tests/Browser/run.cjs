@@ -26,6 +26,7 @@ const profile = path.join(temp, 'chrome');
 const chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
 let socket, seq = 0;
 const pending = new Map();
+const apiRequests = new Map();
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(action, message) { for (let i = 0; i < 100; i++) { try { if (await action()) return; } catch {} await sleep(150); } throw new Error(message); }
 function command(method, params = {}) { return new Promise((resolve, reject) => { const id = ++seq; const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP timeout: ' + method)); }, 20000); pending.set(id, { resolve: value => { clearTimeout(timer); resolve(value); }, reject }); socket.send(JSON.stringify({ id, method, params })); }); }
@@ -41,7 +42,11 @@ async function chooseMapPoint(touch=false){
   await until(()=>evaluate(`document.querySelector('output[aria-label="Selected map coordinates"]').textContent.includes(',')`),'Map selection did not update coordinates');
   return evaluate(`document.querySelector('output[aria-label="Selected map coordinates"]').textContent.split(',').map(Number)`);
 }
-async function navigate(route) { await command('Page.navigate', { url: 'http://localhost:3000' + route }); await until(() => evaluate('document.readyState === "complete"'), 'Page did not load'); }
+async function navigate(route) {
+  const clicked = await evaluate(`(()=>{const link=Array.from(document.querySelectorAll('a')).find(link=>link.origin==='http://localhost:3000'&&link.pathname===${JSON.stringify(route)});if(!link)return false;link.click();return true;})()`);
+  if (!clicked) await command('Page.navigate', { url: 'http://localhost:3000' + route });
+  await until(() => evaluate('document.readyState === "complete"'), 'Page did not load');
+}
 async function login(role) {
   await navigate('/login');
   const status = await evaluate(`(async()=>{await fetch('http://localhost:8000/sanctum/csrf-cookie',{credentials:'include'});const cookie=document.cookie.split('; ').find(c=>c.startsWith('XSRF-TOKEN='));const response=await fetch('http://localhost:8000/login',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','Accept':'application/json','X-XSRF-TOKEN':cookie?decodeURIComponent(cookie.slice(11)):''},body:JSON.stringify({email:${JSON.stringify(role+'@browser.example.test')},password:${JSON.stringify(password)}})});return response.status;})()`);
@@ -67,8 +72,21 @@ async function checkLayouts() {
     const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
     socket = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
     await new Promise(resolve => socket.once('open', resolve));
-    socket.on('message', bytes => { const event = JSON.parse(bytes); if (event.id) { const call = pending.get(event.id); pending.delete(event.id); if (call) event.error ? call.reject(new Error(event.error.message)) : call.resolve(event.result); } else if (event.method === 'Fetch.requestPaused') { command('Fetch.continueRequest', { requestId: event.params.requestId, url: event.params.request.url.replace('http://localhost:8000', 'http://localhost:' + backendPort) }).catch(() => {}); } });
+    socket.on('message', bytes => {
+      const event = JSON.parse(bytes);
+      if (event.id) {
+        const call = pending.get(event.id); pending.delete(event.id);
+        if (call) event.error ? call.reject(new Error(event.error.message)) : call.resolve(event.result);
+      } else if (event.method === 'Fetch.requestPaused') {
+        command('Fetch.continueRequest', { requestId: event.params.requestId, url: event.params.request.url.replace('http://localhost:8000', 'http://localhost:' + backendPort) }).catch(() => {});
+      } else if (event.method === 'Network.requestWillBeSent' && event.params.request.url.startsWith('http://localhost:8000/')) {
+        apiRequests.set(event.params.requestId, new URL(event.params.request.url).pathname);
+      } else if (['Network.loadingFinished', 'Network.loadingFailed'].includes(event.method)) {
+        apiRequests.delete(event.params.requestId);
+      }
+    });
     await command('Page.enable');
+    await command('Network.enable');
     await command('Emulation.setDeviceMetricsOverride', {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
     await command('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:8000/*' }] });
     if(process.argv.includes('--layout-only')){await login('admin');await checkLayouts();console.log('Layout checks passed. Screenshot: '+path.join(temp,'admin-dashboard.png'));return;}
@@ -130,6 +148,6 @@ async function checkLayouts() {
     await navigate('/admin/disputes');await text('Report #1');await click('Review');await label('Report decision','Resolved');await label('Review notes','Reviewed with both parties.');await click('Save report decision');await text('Decision saved and reporter notified.');pass('Admin reports, payments, audit logs and notifications');
     await checkLayouts();
     console.log('Browser acceptance passed. Screenshot: ' + path.join(temp, 'admin-dashboard.png'));
-  } catch (error) { console.error(error.message); if (socket?.readyState === WebSocket.OPEN) { const screenshot = await command('Page.captureScreenshot', { format: 'png' }).catch(() => null); if (screenshot) { fs.writeFileSync(path.join(temp, 'failure.png'), Buffer.from(screenshot.data, 'base64')); console.error('Failure screenshot: ' + path.join(temp, 'failure.png')); } console.error((await evaluate('document.body.innerText').catch(() => '')).slice(0, 2500)); } process.exitCode = 1; }
+  } catch (error) { console.error(error.message); console.error('Pending API paths: '+JSON.stringify([...apiRequests.values()])); if (socket?.readyState === WebSocket.OPEN) { const screenshot = await command('Page.captureScreenshot', { format: 'png' }).catch(() => null); if (screenshot) { fs.writeFileSync(path.join(temp, 'failure.png'), Buffer.from(screenshot.data, 'base64')); console.error('Failure screenshot: ' + path.join(temp, 'failure.png')); } console.error((await evaluate('document.body.innerText').catch(() => '')).slice(0, 2500)); } process.exitCode = 1; }
   finally { socket?.close(); for (const child of [server, chrome]) { if (child.pid) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 }); } spawnSync('php', ['tests/Browser/fixtures.php', 'cleanup'], {cwd: root, env, windowsHide: true, stdio: 'ignore', timeout: 5000}); }
 })();

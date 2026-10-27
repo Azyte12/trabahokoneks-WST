@@ -20,7 +20,7 @@ export default function AdminManagementPanel({ section }) {
   const [editing, setEditing] = useState(null), [form, setForm] = useState(emptyCategory), [ranking, setRanking] = useState(null);
   const [account,setAccount]=useState(null),[categoryOpen,setCategoryOpen]=useState(false);
   const load = useCallback(async (signal) => {
-    const endpoint = settings ? '/api/admin/settings' : accounts ? '/api/admin/accounts' : '/api/skill-categories';
+    const endpoint = settings ? '/api/admin/settings' : accounts ? '/api/admin/accounts' : '/api/v1/skill-categories';
     const response = await api.get(endpoint, { signal, params: { page, search: query, status: status || undefined, role: section === 'Worker accounts' ? 'worker' : 'client' } });
     if (signal?.aborted) return;
     setData(response.data);
