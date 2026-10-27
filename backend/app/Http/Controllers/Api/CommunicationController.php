@@ -63,7 +63,7 @@ class CommunicationController extends Controller
             ]);
         });
 
-        return response()->json(['message' => 'Message sent.'], 201);
+        return $this->success('Message sent.', statusCode: 201);
     }
 
     public function notifications(Request $request): JsonResponse
@@ -78,13 +78,13 @@ class CommunicationController extends Controller
             $notification->update(['is_read' => true, 'read_at' => now()]);
         }
 
-        return response()->json(['message' => 'Notification marked as read.']);
+        return $this->ok('Notification marked as read.');
     }
 
     public function readAll(Request $request): JsonResponse
     {
         Notification::where('user_id', $request->user()->user_id)->where('is_read', false)->update(['is_read' => true, 'read_at' => now()]);
 
-        return response()->json(['message' => 'Notifications marked as read.']);
+        return $this->ok('Notifications marked as read.');
     }
 }
