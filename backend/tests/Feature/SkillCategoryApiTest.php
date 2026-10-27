@@ -39,6 +39,7 @@ class SkillCategoryApiTest extends TestCase
 
         $response->assertOk()->assertJsonCount(10, 'data')->assertJsonPath('total', 11)
             ->assertJsonPath('data.0.category_name', 'Service 01')->assertJsonPath('data.0.is_active', true);
+        $this->assertSame(['category_id', 'category_name', 'description', 'is_active'], array_keys($response->json('data.0')));
         $this->assertStringContainsString($basePath.'?page=2', $response->json('next_page_url'));
         $this->getJson($basePath.'?page=2')->assertOk()->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.category_name', 'Service 11');

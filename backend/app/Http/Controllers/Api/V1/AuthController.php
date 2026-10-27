@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\LoginUserRequest;
 use App\Http\Requests\Api\V1\RegisterUserRequest;
+use App\Http\Resources\V1\UserResource;
 use App\Traits\RegistersUsers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,7 +46,8 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        return $this->ok('User retrieved.', $request->user())->header('Cache-Control', 'no-store');
+        return $this->ok('User retrieved.', (new UserResource($request->user()))->resolve($request))
+            ->header('Cache-Control', 'no-store');
     }
 
     public function refresh(): JsonResponse

@@ -105,6 +105,20 @@ class JwtAuthenticationTest extends TestCase
         $this->api('POST', '/api/v1/auth/login', data: ['email' => $user->email, 'password' => 'DemoOnly!ChangeMe2026'])->assertUnauthorized()->assertJsonMissingPath('data.access_token');
     }
 
+    public function test_account_payload_uses_explicit_fields_without_passwords_or_internal_metadata(): void
+    {
+        $user = User::factory()->create(['full_name' => 'API Client', 'email' => 'client@example.test', 'contact_number' => '09123456789']);
+        $token = $this->token($user);
+
+        $response = $this->api('GET', '/api/v1/auth/me', $token);
+
+        $response->assertOk()->assertHeaderContains('Cache-Control', 'no-store')->assertExactJson([
+            'data' => ['user_id' => $user->user_id, 'full_name' => 'API Client', 'email' => 'client@example.test',
+                'contact_number' => '09123456789', 'role' => 'client', 'account_status' => 'active'],
+            'message' => 'User retrieved.', 'status' => 200,
+        ]);
+    }
+
     public function test_missing_malformed_and_tampered_tokens_receive_401(): void
     {
         $user = User::factory()->create();
