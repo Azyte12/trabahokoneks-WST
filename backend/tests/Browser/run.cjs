@@ -1,0 +1,135 @@
+/* Browser acceptance tests use only a temporary SQLite database and an isolated Chrome profile. */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { spawn, spawnSync } = require('node:child_process');
+const WebSocket = require('../../../frontend/node_modules/ws');
+const root = path.resolve(__dirname, '../..');
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'hanaply-browser-'));
+const password = crypto.randomBytes(20).toString('hex');
+const database = path.join(temp, 'database.sqlite');
+const backendPort = 18000 + crypto.randomInt(20000);
+fs.writeFileSync(database, '');
+const documentFile = path.join(temp, 'identity.pdf');
+const pdfText='BT /F1 16 Tf 25 120 Td (Hanaply test document) Tj ET';
+const pdfObjects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 180] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',`<< /Length ${pdfText.length} >>\nstream\n${pdfText}\nendstream`];
+let pdf='%PDF-1.4\n';const offsets=[0];for(let i=0;i<pdfObjects.length;i++){offsets.push(Buffer.byteLength(pdf));pdf+=`${i+1} 0 obj\n${pdfObjects[i]}\nendobj\n`;}
+const xref=Buffer.byteLength(pdf);pdf+='xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+fs.writeFileSync(documentFile,pdf);
+const env = { ...process.env, HANAPLY_BROWSER_TEST: '1', HANAPLY_BROWSER_PASSWORD: password, HANAPLY_BROWSER_PAGINATION:process.argv.includes('--verification-only')?'1':'0', APP_ENV: 'local', APP_DEBUG: 'false', DB_CONNECTION: 'sqlite', DB_DATABASE: database, DB_URL: '', SESSION_DRIVER: 'file', SESSION_DOMAIN: 'localhost', SESSION_SECURE_COOKIE: 'false', CACHE_STORE: 'array', PAYMONGO_SECRET_KEY: '', PAYMONGO_WEBHOOK_SECRET: '', PAYMONGO_LIVEMODE: 'false' };
+const fixture = spawnSync('php', ['tests/Browser/fixtures.php'], { cwd: root, env, encoding: 'utf8', windowsHide: true });
+if (fixture.status !== 0) throw new Error('Browser fixture setup failed: ' + fixture.stderr + fixture.stdout);
+const server = spawn('php', ['artisan', 'serve', '--host=127.0.0.1', '--port=' + backendPort, '--no-reload'], { cwd: root, env, windowsHide: true, stdio: 'ignore' });
+const chromePath = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const profile = path.join(temp, 'chrome');
+const chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
+let socket, seq = 0;
+const pending = new Map();
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function until(action, message) { for (let i = 0; i < 100; i++) { try { if (await action()) return; } catch {} await sleep(150); } throw new Error(message); }
+function command(method, params = {}) { return new Promise((resolve, reject) => { const id = ++seq; const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP timeout: ' + method)); }, 20000); pending.set(id, { resolve: value => { clearTimeout(timer); resolve(value); }, reject }); socket.send(JSON.stringify({ id, method, params })); }); }
+async function evaluate(expression) { const value = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (value.exceptionDetails) throw new Error(value.exceptionDetails.exception?.description || 'Browser evaluation failed'); return value.result.value; }
+async function text(value) { await until(() => evaluate(`document.body.innerText.includes(${JSON.stringify(value)})`), 'Missing browser text: ' + value); }
+async function click(name) { await until(() => evaluate(`(()=>{const button=Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()===${JSON.stringify(name)}&&!b.disabled);if(!button)return false;button.click();return true;})()`), 'Missing button: ' + name); }
+async function label(name, value) { await until(() => evaluate(`(()=>{const label=Array.from(document.querySelectorAll('label')).find(l=>l.textContent.includes(${JSON.stringify(name)}));const element=label?.querySelector('input,textarea,select');if(!element)return false;Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element),'value').set.call(element,${JSON.stringify(value)});element.dispatchEvent(new Event('input',{bubbles:true}));element.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`), 'Missing field: ' + name); }
+async function chooseMapPoint(touch=false){
+  await until(()=>evaluate(`Boolean(document.querySelector('.ho-location-map.leaflet-container'))`),'Location map did not initialize');await sleep(200);
+  const position=await evaluate(`(()=>{const r=document.querySelector('.ho-location-map').getBoundingClientRect();return {x:r.left+r.width/2+30,y:r.top+r.height/2-15};})()`);
+  if(touch){await command('Emulation.setTouchEmulationEnabled',{enabled:true});await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:position.x,y:position.y,radiusX:1,radiusY:1,force:1}]});await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
+  else{await command('Input.dispatchMouseEvent',{type:'mousePressed',...position,button:'left',clickCount:1});await command('Input.dispatchMouseEvent',{type:'mouseReleased',...position,button:'left',clickCount:1});}
+  await until(()=>evaluate(`document.querySelector('output[aria-label="Selected map coordinates"]').textContent.includes(',')`),'Map selection did not update coordinates');
+  return evaluate(`document.querySelector('output[aria-label="Selected map coordinates"]').textContent.split(',').map(Number)`);
+}
+async function navigate(route) { await command('Page.navigate', { url: 'http://localhost:3000' + route }); await until(() => evaluate('document.readyState === "complete"'), 'Page did not load'); }
+async function login(role) {
+  await navigate('/login');
+  const status = await evaluate(`(async()=>{await fetch('http://localhost:8000/sanctum/csrf-cookie',{credentials:'include'});const cookie=document.cookie.split('; ').find(c=>c.startsWith('XSRF-TOKEN='));const response=await fetch('http://localhost:8000/login',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','Accept':'application/json','X-XSRF-TOKEN':cookie?decodeURIComponent(cookie.slice(11)):''},body:JSON.stringify({email:${JSON.stringify(role+'@browser.example.test')},password:${JSON.stringify(password)}})});return response.status;})()`);
+  if (status !== 200) throw new Error('Browser login failed for ' + role + ': ' + status);
+  await navigate('/' + role + '/dashboard'); await text('portal');
+}
+function pass(message) { console.log('PASS ' + message); }
+async function checkLayouts() {
+  await navigate('/admin/dashboard');await text('Welcome, Browser Admin');
+  const separated=await evaluate(`(()=>{const cards=Array.from(document.querySelectorAll('.hp-dashboard>.hp-card'));return cards.length>=2&&cards[1].getBoundingClientRect().top-cards[0].getBoundingClientRect().bottom>=20;})()`);if(!separated)throw new Error('Dashboard cards have insufficient spacing');
+  const screenshot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'admin-dashboard.png'),Buffer.from(screenshot.data,'base64'));
+  await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await sleep(300);if(await evaluate('document.documentElement.scrollWidth>window.innerWidth'))throw new Error('Admin mobile layout overflows');
+  await navigate('/admin/settings');await text('Worker ranking');if(await evaluate('document.documentElement.scrollWidth>window.innerWidth'))throw new Error('Settings mobile layout overflows');
+  const styled=await evaluate(`Array.from(document.querySelectorAll('.ho-panel button')).every(button=>parseFloat(getComputedStyle(button).borderRadius)>=8&&parseFloat(getComputedStyle(button).minHeight)>=40)`);if(!styled)throw new Error('Portal buttons are missing shared styles');pass('Mobile layout, button styling and card spacing');
+}
+(async () => {
+  try {
+    await until(async () => (await fetch('http://127.0.0.1:' + backendPort + '/up')).ok, 'Isolated backend did not start');
+    const activePort = path.join(profile, 'DevToolsActivePort');
+    await until(() => fs.existsSync(activePort), 'Chrome did not start');
+    const port = fs.readFileSync(activePort, 'utf8').split('\n')[0];
+    await until(async () => (await fetch('http://127.0.0.1:' + port + '/json/list')).ok, 'Chrome debugging endpoint did not start');
+    const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+    socket = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
+    await new Promise(resolve => socket.once('open', resolve));
+    socket.on('message', bytes => { const event = JSON.parse(bytes); if (event.id) { const call = pending.get(event.id); pending.delete(event.id); if (call) event.error ? call.reject(new Error(event.error.message)) : call.resolve(event.result); } else if (event.method === 'Fetch.requestPaused') { command('Fetch.continueRequest', { requestId: event.params.requestId, url: event.params.request.url.replace('http://localhost:8000', 'http://localhost:' + backendPort) }).catch(() => {}); } });
+    await command('Page.enable');
+    await command('Emulation.setDeviceMetricsOverride', {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+    await command('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:8000/*' }] });
+    if(process.argv.includes('--layout-only')){await login('admin');await checkLayouts();console.log('Layout checks passed. Screenshot: '+path.join(temp,'admin-dashboard.png'));return;}
+    await login('worker'); await navigate('/worker/profile-services'); await text('Verification: Pending');
+    await label('About your services', 'Local electrical services'); await label('Base rate (PHP)', '500'); await label('Service radius (km)', '10'); await label('Years of experience', '2');
+    await click('Choose location on map');await text('Choose service location');await chooseMapPoint();
+    const mapShot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'worker-location-picker.png'),Buffer.from(mapShot.data,'base64'));
+    await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await sleep(300);const selectedCoordinates=await chooseMapPoint(true);
+    if(await evaluate('document.documentElement.scrollWidth>window.innerWidth'))throw new Error('Location picker overflows on mobile');
+    await click('Use this location');await command('Emulation.setTouchEmulationEnabled',{enabled:false});await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+    await evaluate(`document.querySelector('input[type=checkbox]').click()`); await click('Save service profile'); await text('Service profile saved.');
+    const savedLocation=await evaluate(`(async()=>{const response=await fetch('http://localhost:8000/api/worker/onboarding',{credentials:'include',headers:{Accept:'application/json'}});const data=await response.json();return [Number(data.worker.latitude),Number(data.worker.longitude)];})()`);
+    if(savedLocation.some((value,index)=>Math.abs(value-selectedCoordinates[index])>0.000001))throw new Error('Chosen map coordinates were not saved');pass('Desktop click and mobile tap save Worker location');
+    const dom = await command('DOM.getDocument'); const input = await command('DOM.querySelector', { nodeId: dom.root.nodeId, selector: 'input[type=file]' });
+    await command('DOM.setFileInputFiles', { nodeId: input.nodeId, files: [documentFile] }); await click('Upload for review'); await text('Private document uploaded'); pass('Worker profile completion and private ID upload');
+    await login('admin'); await navigate('/admin/documents');await text('Worker verification');
+    if(process.argv.includes('--verification-only')){
+      await text('Queue Applicant 10');const rows=await evaluate(`document.querySelector('.ho-data-table tbody').rows.length`);if(rows!==10)throw new Error('Verification page must contain ten Workers');
+      await click('Next');await text('Page 2 of 2');pass('Worker table is paginated to ten rows');
+    }
+    await text('Browser Worker');await click('Verify');await text('Worker information');await text('Government ID');await click('View');
+    await until(()=>evaluate(`Boolean(document.querySelector('iframe[title="Government ID preview"]'))`),'Private document preview did not open');
+    await evaluate(`document.querySelector('.ho-file-preview').scrollIntoView({block:'start'});`);await sleep(1500);
+    const previewShot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'private-document-preview.png'),Buffer.from(previewShot.data,'base64'));await click('Close preview');
+    const modalShot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'worker-review-modal.png'),Buffer.from(modalShot.data,'base64'));pass('Profile and private documents open in one modal');
+    if(process.argv.includes('--verification-only')){
+      await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await sleep(300);
+      if(await evaluate(`document.documentElement.scrollWidth>window.innerWidth||document.querySelector('[role=dialog]').getBoundingClientRect().right>window.innerWidth`))throw new Error('Worker review modal overflows on mobile');
+      await evaluate(`const dialog=document.querySelector('[role=dialog]');dialog.scrollTop=dialog.scrollHeight;`);pass('Mobile review modal layout');
+    }
+    await label('Decision reason','Identity and service documents inspected');await click('Approve documents & verify');await text('Worker profile and documents reviewed successfully.');
+    await until(()=>evaluate(`!document.querySelector('[role=dialog]')&&Boolean(document.querySelector('[data-status="Verified"]'))`),'Combined approval did not update the Worker table');pass('Single approval verifies profile and all documents');
+    if(process.argv.includes('--verification-only')){console.log('Unified verification acceptance passed. Screenshot: '+path.join(temp,'worker-review-modal.png'));return;}
+    await navigate('/admin/rates');await click('Add service category'); await label('Category name', 'Gardening'); await label('Reason', 'Add local service category'); await click('Save category'); await text('Category saved.');
+    await navigate('/admin/settings'); await text('Worker ranking'); await label('Reason', 'Confirm ranking priorities'); await click('Save ranking settings'); await text('Ranking settings saved.'); pass('Admin category and ranking management');
+    await navigate('/admin/clients'); await text('Browser Client');await click('Manage'); await label('Account status', 'suspended'); await label('Reason', 'Account under review'); await click('Save account status'); await text('Account status saved.');
+    await until(()=>evaluate(`Boolean(document.querySelector('[data-status="suspended"]'))`),'Account suspension did not persist');
+    await click('Manage');await label('Account status', 'active'); await label('Reason', 'Account review complete'); await click('Save account status'); await text('Account status saved.');
+    await until(()=>evaluate(`Boolean(document.querySelector('[data-status="active"]'))`),'Account reactivation did not persist');pass('Admin account suspension and reactivation');
+    await login('worker'); await navigate('/worker/profile-services'); await text('Verification: Verified'); await click('Start accepting bookings'); await text('Stop accepting bookings');
+    await navigate('/worker/calendar'); await click('Add working hours'); await click('Save working hours'); await text('Working hours saved.'); pass('Worker availability and calendar');
+    await login('client'); await text('Browser Worker');
+    if (await evaluate(`/live database|live profile status/i.test(document.body.innerText)`)) throw new Error('Technical database copy still visible');
+    await click('Book Request'); await text('Book Browser Worker'); await label('Service address', 'Bongabong, Oriental Mindoro');
+    const future = new Date(); future.setDate(future.getDate() + 14 + ((8 - future.getDay()) % 7)); const schedule = future.getFullYear() + '-' + String(future.getMonth()+1).padStart(2,'0') + '-' + String(future.getDate()).padStart(2,'0') + 'T10:00';
+    await label('Schedule', schedule); await label('Job description', 'Repair the kitchen electrical outlet'); await click('Send request'); await text('Awaiting quote'); pass('Client booking dialog and cleaned discovery copy');
+    await login('worker'); await text('Incoming requests');await text('Repair the kitchen electrical outlet');
+    const workerShot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'worker-requests.png'),Buffer.from(workerShot.data,'base64'));
+    await click('View all requests');await text('Job requests');await text('Repair the kitchen electrical outlet');await click('Accept request');
+    await navigate('/worker/active-jobs'); await label('Quote amount (PHP)', '700'); await label('Scope of work', 'Outlet repair including materials'); await click('Send quote'); await text('Quote sent for Client approval.');
+    await login('client'); await navigate('/client/requests');await text('Proposed');await click('View'); await text('₱700.00'); await click('Accept quote of ₱700.00'); await text('Quote accepted.');
+    await login('worker'); await navigate('/worker/active-jobs'); await click('Start work'); await text('In Progress'); await click('Complete job'); await text('No active jobs'); pass('Quote approval and Worker job completion');
+    await login('client'); await navigate('/client/requests'); await text('Completed');await click('View'); await click('Submit review');await text('Review saved');await click('View'); await text('Your rating: 5/5');await click('Close');
+    await navigate('/client/messages'); await click('Open messages'); await label('Message', 'Thank you for the service'); await click('Send message'); await text('Thank you for the service');
+    await navigate('/client/support'); await label('Request number','1');await label('Description','Please review this service invoice.');await click('Submit report');await text('Report submitted.');
+    await navigate('/client/payments'); await text('Service Request #1'); await text('700.00');if(!await evaluate(`Boolean(document.querySelector('table'))`))throw new Error('Client payment records are not tabular'); pass('Client tables, review, messaging and agreed payment amount');
+    await login('worker'); await navigate('/worker/reviews'); await text('5/5'); await navigate('/worker/messages'); await click('Open messages'); await text('Thank you for the service'); pass('Worker reviews and booking messages');
+    await login('admin'); for (const [route,expected] of [['workers','Browser Worker'], ['clients','Browser Client'], ['disputes','Report #1'], ['payments','No records found.'], ['audit-logs','worker_verification'], ['notifications','Worker document ready for review']]) { await navigate('/admin/' + route);await text(expected); if(await evaluate('Boolean(document.querySelector(".ho-error"))'))throw new Error('Admin page error: '+route); }
+    await navigate('/admin/disputes');await text('Report #1');await click('Review');await label('Report decision','Resolved');await label('Review notes','Reviewed with both parties.');await click('Save report decision');await text('Decision saved and reporter notified.');pass('Admin reports, payments, audit logs and notifications');
+    await checkLayouts();
+    console.log('Browser acceptance passed. Screenshot: ' + path.join(temp, 'admin-dashboard.png'));
+  } catch (error) { console.error(error.message); if (socket?.readyState === WebSocket.OPEN) { const screenshot = await command('Page.captureScreenshot', { format: 'png' }).catch(() => null); if (screenshot) { fs.writeFileSync(path.join(temp, 'failure.png'), Buffer.from(screenshot.data, 'base64')); console.error('Failure screenshot: ' + path.join(temp, 'failure.png')); } console.error((await evaluate('document.body.innerText').catch(() => '')).slice(0, 2500)); } process.exitCode = 1; }
+  finally { socket?.close(); for (const child of [server, chrome]) { if (child.pid) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 }); } spawnSync('php', ['tests/Browser/fixtures.php', 'cleanup'], {cwd: root, env, windowsHide: true, stdio: 'ignore', timeout: 5000}); }
+})();

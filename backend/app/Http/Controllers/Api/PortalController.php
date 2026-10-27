@@ -1,0 +1,159 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Notification;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+class PortalController extends Controller
+{
+    public function address(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->role === 'client', 403);
+        $clientId = $request->user()->clientProfile()->value('client_id');
+        abort_unless($clientId, 422, 'Client profile is missing.');
+        if ($request->isMethod('get')) {
+            return response()->json(['location' => DB::table('service_locations')->where('client_id', $clientId)->orderByDesc('is_default')->orderBy('location_id')->first()]);
+        }
+        $data = $request->validate(['address_details' => ['required', 'string', 'max:255'], 'barangay' => ['required', 'string', 'max:100'],
+            'municipality' => ['required', 'string', 'max:100'], 'province' => ['required', 'string', 'max:100'],
+            'latitude' => ['required', 'numeric', 'between:-90,90'], 'longitude' => ['required', 'numeric', 'between:-180,180']]);
+        DB::transaction(function () use ($clientId, $data): void {
+            DB::table('client_profiles')->where('client_id', $clientId)->lockForUpdate()->first();
+            $location = DB::table('service_locations')->where('client_id', $clientId)->where('is_default', true)->first();
+            if ($location) {
+                DB::table('service_locations')->where('location_id', $location->location_id)->update($data + ['updated_at' => now()]);
+            } else {
+                DB::table('service_locations')->insert($data + ['client_id' => $clientId, 'is_default' => true, 'address_label' => 'Default service address', 'created_at' => now(), 'updated_at' => now()]);
+            }
+        });
+
+        return response()->json(['message' => 'Service address saved.']);
+    }
+
+    public function overview(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $jobs = DB::table('service_requests as sr');
+        if ($user->role === 'worker') {
+            $worker = $user->workerProfile()->firstOrCreate([], ['verification_status' => 'Pending', 'is_available' => false]);
+            $jobs->where('sr.worker_id', $worker->worker_id);
+        } elseif ($user->role === 'client') {
+            $jobs->where('sr.client_id', $user->clientProfile()->value('client_id'));
+        } else {
+            abort_unless($user->role === 'admin', 403);
+        }
+        $counts = (clone $jobs)->select('sr.status')->selectRaw('COUNT(*) as total')->groupBy('sr.status')->pluck('total', 'status');
+        $paid = (clone $jobs)->join('payments as p', 'p.request_id', '=', 'sr.request_id')->where('p.payment_status', 'Paid')->sum('p.amount');
+
+        return response()->json([
+            'name' => $user->full_name, 'counts' => $counts, 'confirmed_payments' => $paid,
+            'unread_notifications' => Notification::where('user_id', $user->user_id)->where('is_read', false)->count(),
+            'worker' => $worker ?? null,
+            'pending_workers' => $user->role === 'admin' ? DB::table('worker_profiles')->where('verification_status', '!=', 'Verified')->count() : null,
+            'open_reports' => $user->role === 'admin' ? DB::table('reports')->whereIn('report_status', ['Open', 'Under Review'])->count() : null,
+        ]);
+    }
+
+    public function reviews(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->role === 'worker', 403);
+
+        return response()->json(DB::table('ratings_reviews as rr')->join('client_profiles as cp', 'cp.client_id', '=', 'rr.client_id')
+            ->join('users as u', 'u.user_id', '=', 'cp.user_id')
+            ->where('rr.worker_id', $request->user()->workerProfile()->value('worker_id'))
+            ->select('rr.*', 'u.full_name as client_name')->orderByDesc('rr.review_id')->paginate(20));
+    }
+
+    public function saved(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->role === 'client', 403);
+
+        return response()->json(['worker_ids' => DB::table('saved_workers')->where('user_id', $request->user()->user_id)->pluck('worker_id')]);
+    }
+
+    public function saveWorker(Request $request, int $workerId): JsonResponse
+    {
+        abort_unless($request->user()->role === 'client', 403);
+        abort_unless(DB::table('worker_profiles')->where('worker_id', $workerId)->exists(), 404);
+        $key = ['user_id' => $request->user()->user_id, 'worker_id' => $workerId];
+        if ($request->isMethod('delete')) {
+            DB::table('saved_workers')->where($key)->delete();
+        } else {
+            DB::table('saved_workers')->insertOrIgnore($key + ['created_at' => now(), 'updated_at' => now()]);
+        }
+
+        return response()->json(['message' => 'Saved workers updated.']);
+    }
+
+    public function adminRecords(Request $request, string $type): JsonResponse
+    {
+        abort_unless($request->user()->role === 'admin', 403);
+        $query = match ($type) {
+            'clients' => DB::table('users')->where('role', 'client')->select('user_id', 'full_name', 'email', 'account_status', 'created_at')->orderByDesc('user_id'),
+            'categories' => DB::table('skill_categories')->orderBy('category_name'),
+            'payments' => DB::table('payments as p')->join('service_requests as sr', 'sr.request_id', '=', 'p.request_id')
+                ->select('p.*', 'sr.status as request_status')->orderByDesc('p.payment_id'),
+            'reports' => DB::table('reports as r')->join('users as u', 'u.user_id', '=', 'r.reported_by')->select('r.*', 'u.full_name as reporter_name')->orderByDesc('r.report_id'),
+            'jobs' => DB::table('service_requests as sr')->join('client_profiles as cp', 'cp.client_id', '=', 'sr.client_id')
+                ->join('users as cu', 'cu.user_id', '=', 'cp.user_id')->join('worker_profiles as wp', 'wp.worker_id', '=', 'sr.worker_id')
+                ->join('users as wu', 'wu.user_id', '=', 'wp.user_id')->select('sr.*', 'cu.full_name as client_name', 'wu.full_name as worker_name')->orderByDesc('sr.request_id'),
+            default => abort(404),
+        };
+
+        return response()->json($query->paginate(10));
+    }
+
+    public function reports(Request $request): JsonResponse
+    {
+        return response()->json(DB::table('reports')->where('reported_by', $request->user()->user_id)->orderByDesc('report_id')->paginate(10));
+    }
+
+    public function report(Request $request): JsonResponse
+    {
+        abort_unless(in_array($request->user()->role, ['client', 'worker'], true), 403);
+        $data = $request->validate(['request_id' => ['required', 'integer'],
+            'report_category' => ['required', Rule::in(['Service issue', 'Payment issue', 'Safety concern', 'Other'])],
+            'description' => ['required', 'string', 'min:10', 'max:3000']]);
+        $job = DB::table('service_requests as sr')->join('client_profiles as cp', 'cp.client_id', '=', 'sr.client_id')
+            ->join('worker_profiles as wp', 'wp.worker_id', '=', 'sr.worker_id')
+            ->where('sr.request_id', $data['request_id'])->first(['cp.user_id as client_user_id', 'wp.user_id as worker_user_id']);
+        abort_unless($job && in_array((int) $request->user()->user_id, [(int) $job->client_user_id, (int) $job->worker_user_id], true), 404);
+        $target = (int) $request->user()->user_id === (int) $job->client_user_id ? $job->worker_user_id : $job->client_user_id;
+        DB::table('reports')->insert($data + ['reported_by' => $request->user()->user_id, 'reported_user_id' => $target,
+            'report_status' => 'Open', 'created_at' => now(), 'updated_at' => now()]);
+        foreach (DB::table('users')->where('role', 'admin')->where('account_status', 'active')->pluck('user_id') as $adminId) {
+            Notification::create(['user_id' => $adminId, 'notification_type' => 'support', 'title' => 'New support report',
+                'message' => 'A '.$data['report_category'].' report was submitted for request #'.$data['request_id'].'.', 'related_request_id' => $data['request_id']]);
+        }
+
+        return response()->json(['message' => 'Report submitted to Admins.'], 201);
+    }
+
+    public function resolveReport(Request $request, int $reportId): JsonResponse
+    {
+        abort_unless($request->user()->role === 'admin', 403);
+        $data = $request->validate(['report_status' => ['required', Rule::in(['Under Review', 'Resolved', 'Dismissed'])],
+            'resolution_notes' => ['required', 'string', 'min:5', 'max:2000']]);
+        DB::transaction(function () use ($request, $reportId, $data): void {
+            $report = DB::table('reports')->where('report_id', $reportId)->lockForUpdate()->first();
+            abort_unless($report, 404);
+            if ($report->report_status === $data['report_status'] && $report->resolution_notes === $data['resolution_notes']) {
+                return;
+            }
+            DB::table('reports')->where('report_id', $reportId)->update($data + [
+                'resolved_by' => $request->user()->user_id, 'resolved_at' => $data['report_status'] === 'Under Review' ? null : now(), 'updated_at' => now(),
+            ]);
+            DB::table('audit_logs')->insert(['admin_id' => $request->user()->user_id, 'action_type' => 'report_review',
+                'target_type' => 'report', 'target_id' => $reportId, 'description' => $data['report_status'].'; '.$data['resolution_notes'], 'created_at' => now()]);
+            Notification::create(['user_id' => $report->reported_by, 'notification_type' => 'report', 'title' => 'Support report updated',
+                'message' => $data['report_status'].': '.$data['resolution_notes'], 'related_request_id' => $report->request_id]);
+        });
+
+        return response()->json(['message' => 'Report decision saved.']);
+    }
+}

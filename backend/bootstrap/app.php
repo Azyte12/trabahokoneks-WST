@@ -1,11 +1,12 @@
 
 <?php
 
+use App\Http\Middleware\EnsureAccountActive;
+use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
-use App\Http\Middleware\EnsureUserHasRole;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -22,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Register role middleware
         $middleware->alias([
             'role' => EnsureUserHasRole::class,
+            'active' => EnsureAccountActive::class,
         ]);
 
         // Prevent unauthenticated requests from
@@ -35,8 +37,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Always return JSON for API routes
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request, \Throwable $e) =>
-                $request->is('api/*') ||
+            fn (Request $request, Throwable $e) => $request->is('api/*') ||
                 $request->expectsJson()
         );
 

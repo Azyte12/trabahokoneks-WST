@@ -1,31 +1,37 @@
 
-import { useEffect, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import "./ProtectedRoute.css";
 import api from "../api/axios";
+
+export const SessionUserContext = createContext(null);
 
 function ProtectedRoute({ children, allowedRoles }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    let active = true;
-
-    api.get("/api/me")
+    const controller = new AbortController();
+    const refresh = () => api.get("/api/me", {signal:controller.signal})
       .then((response) => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setUser(response.data.user ?? response.data);
         }
       })
       .catch(() => {
-        if (active) setUser(null);
+        if (!controller.signal.aborted) setUser(null);
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
-
+    const focus = () => { if(document.visibilityState === 'visible') refresh(); };
+    refresh();
+    window.addEventListener('focus', focus);
+    document.addEventListener('visibilitychange', focus);
     return () => {
-      active = false;
+      controller.abort();
+      window.removeEventListener('focus', focus);
+      document.removeEventListener('visibilitychange', focus);
     };
   }, []);
 
@@ -54,7 +60,7 @@ function ProtectedRoute({ children, allowedRoles }) {
     );
   }
 
-  return children;
+  return <SessionUserContext.Provider key={user.user_id} value={user}>{children}</SessionUserContext.Provider>;
 }
 
 export default ProtectedRoute;

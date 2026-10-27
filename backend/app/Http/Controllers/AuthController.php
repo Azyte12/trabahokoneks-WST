@@ -34,10 +34,9 @@ class AuthController extends Controller
 
             if ($user->role === 'client') {
                 $user->clientProfile()->create();
+            } else {
+                $user->workerProfile()->create(['verification_status' => 'Pending', 'is_available' => false]);
             }
-
-            // Worker profiles require additional required
-            // fields. They will be created during onboarding.
 
             return $user;
         });
@@ -72,6 +71,10 @@ class AuthController extends Controller
         }
 
         $request->session()->regenerate();
+
+        if ($user->role === 'worker') {
+            $user->workerProfile()->firstOrCreate([], ['verification_status' => 'Pending', 'is_available' => false]);
+        }
 
         return response()->json([
             'message' => 'Login successful',

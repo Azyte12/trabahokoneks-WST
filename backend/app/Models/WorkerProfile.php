@@ -35,6 +35,23 @@ class WorkerProfile extends Model
         ];
     }
 
+    public function isComplete(): bool
+    {
+        return trim((string) $this->bio) !== ''
+            && (float) $this->base_rate > 0
+            && $this->years_experience !== null
+            && $this->latitude !== null && abs((float) $this->latitude) <= 90
+            && $this->longitude !== null && abs((float) $this->longitude) <= 180
+            && (float) $this->operating_radius_km >= 1
+            && $this->skillCategories()->where('skill_categories.is_active', true)->exists();
+    }
+
+    public function hasApprovedIdentity(): bool
+    {
+        return $this->documents()->where('document_type', 'Government ID')
+            ->where('review_status', 'Approved')->exists();
+    }
+
     public function user()
     {
         return $this->belongsTo(

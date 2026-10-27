@@ -2,6 +2,7 @@ import OperationsPanel from '../components/OperationsPanel';
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import ClientCheckoutPanel from "../components/ClientCheckoutPanel";
+import ClientBookingDialog from '../components/ClientBookingDialog';
 import api from "../api/axios";
 import WorkerMap from "../components/WorkerMap";
 import "./ClientDashboard.css";
@@ -27,7 +28,7 @@ export default function ClientDashboard() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [rawWorkers, setRawWorkers] = useState([]);
-  const [total, setTotal] = useState(0);
+  const [bookingWorker, setBookingWorker] = useState(null);
   const [loadingWorkers, setLoadingWorkers] = useState(true);
   const [workerError, setWorkerError] = useState("");
   const [origin, setOrigin] = useState(null);
@@ -35,22 +36,22 @@ export default function ClientDashboard() {
   const PAGE_SIZE = 2;
 
   useEffect(() => {
+    if (!['Find workers','Saved workers'].includes(currentSection)) return;
     let active = true;
     setLoadingWorkers(true);
     api.get("/api/workers")
       .then(({ data }) => {
         if (!active) return;
         setRawWorkers(Array.isArray(data.data) ? data.data : []);
-        setTotal(Number(data.total ?? data.data?.length ?? 0));
         setOrigin(data.origin || null);
         setWorkerError("");
       })
       .catch((error) => {
-        if (active) setWorkerError(error.response?.data?.message || "Unable to load workers from Laravel.");
+        if (active) setWorkerError(error.response?.data?.message || "Unable to load workers.");
       })
       .finally(() => { if (active) setLoadingWorkers(false); });
     return () => { active = false; };
-  }, []);
+  }, [currentSection]);
 
   const categories = useMemo(() => [
     "All trades",
@@ -80,7 +81,14 @@ export default function ClientDashboard() {
   const pagedWorkers = workers.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   useEffect(() => { setPage(1); }, [search, category, sort, onlySaved]);
 
-  const toggleSaved = (id) => setSaved(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  useEffect(() => { api.get('/api/client/saved-workers').then(({data}) => setSaved(data.worker_ids.map(Number))).catch(error => setNotice(error.response?.data?.message || 'Unable to load saved workers.')); }, []);
+  const toggleSaved = async (id) => {
+    try {
+      if (saved.includes(id)) await api.delete(`/api/client/saved-workers/${id}`);
+      else await api.put(`/api/client/saved-workers/${id}`);
+      setSaved(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+    } catch (error) { setNotice(error.response?.data?.message || 'Unable to update saved workers.'); }
+  };
   const goDemo = (name) => navigate(`/client/${destinations[name] || "dashboard"}`);
   const logout = async () => {
     try {
@@ -112,12 +120,13 @@ export default function ClientDashboard() {
         <SidebarItem icon="♡" label="Saved workers" active={onlySaved} onClick={() => chooseNav("Saved workers")} />
         <SidebarItem icon="▣" label="Payments" active={currentSection === "Payments"} onClick={() => chooseNav("Payments")} />
         <SidebarItem icon="⚙" label="Settings" active={currentSection === "Settings"} onClick={() => chooseNav("Settings")} />
-        <div className="hc-side-bottom"><strong>Need help?</strong><p>Booking and support will be connected in a later phase.</p><button type="button" onClick={() => goDemo("Support")}>Contact support →</button></div>
+        <div className="hc-side-bottom"><strong>Need help?</strong><p>Review your requests or report a booking issue.</p><button type="button" onClick={() => goDemo("Support")}>Contact support →</button></div>
         <button type="button" className="hc-signout" onClick={logout}>↪ Log out</button>
       </aside>
       <main className="hc-main">
       {!(["Find workers", "Saved workers"].includes(currentSection)) ? (
-        <OperationsPanel role="client" section={currentSection === "My requests" ? "My Requests" : currentSection} />
+        currentSection === "Payments" ? <ClientCheckoutPanel /> :
+          <OperationsPanel role="client" section={currentSection === "My requests" ? "My Requests" : currentSection} />
       ) : <>
         <div className="hc-intro"><div><span className="hc-eyebrow">LOCAL SERVICE PROVIDERS</span><h1>{onlySaved ? "Your saved workers" : "Find the right worker nearby"}</h1><p>Browse worker profiles, skills and base rates from Hanaply.</p></div><button className="hc-outline hc-saved-desktop" onClick={() => chooseNav(onlySaved ? "Find workers" : "Saved workers")}>{onlySaved ? "← All workers" : `♡ Saved workers (${saved.length})`}</button></div>
         <div className="hc-search-panel">
@@ -125,19 +134,17 @@ export default function ClientDashboard() {
           <label className="hc-search-box"><span aria-hidden="true">⌕</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="What do you need help with?" aria-label="Search workers by name or service" />{search && <button onClick={() => setSearch("")} aria-label="Clear search">×</button>}</label>
           <div className="hc-categories">{categories.map(c=><button key={c} className={category===c ? "hc-chip hc-chip-on" : "hc-chip"} onClick={()=>setCategory(c)}>{c}</button>)}</div>
         </div>
-        <div className="hc-demo-note"><strong>Live database profiles:</strong> Worker details, ratings, completed jobs and ranking come from Laravel. Missing history reduces ranking scores. Map markers show workers with coordinates; client location uses a saved address or Bongabong reference point.</div>
         {notice && <div role="status" className="hc-notice">{notice}<button type="button" onClick={()=>setNotice("")} aria-label="Dismiss notice">×</button></div>}
-        {loadingWorkers && <p role="status">Loading workers from Laravel...</p>}
+        {loadingWorkers && <p role="status">Loading workers...</p>}
         {workerError && <div role="alert" className="hc-notice">{workerError}</div>}
         <div className="hc-content">
           <section className="hc-map-card" aria-label="Interactive worker map">
-            <div className="hc-map-top"><span className="hc-pill">● {workers.length} FILTERED WORKERS</span><span>{origin?.label || "Bongabong reference"}</span><span className="hc-map-top-right">Live map</span></div>
+            <div className="hc-map-top"><span className="hc-pill">● {workers.length} WORKERS</span><span>{origin?.label || "Bongabong"}</span></div>
             <div style={{height: "520px", minHeight: "400px", width: "100%"}}>
               <WorkerMap workers={workers} origin={origin} />
             </div>
-            <p style={{padding: "8px 12px",fontSize:12,margin:0}}>Map pins reflect all filtered workers, regardless of which card page is selected. Workers without coordinates cannot be plotted.</p>
           </section>
-          <section className="hc-results" aria-label="Worker results"><div className="hc-results-head"><div><strong>{workers.length} matching workers</strong><small>{total} in database · showing {Math.min(PAGE_SIZE, workers.length)} per page</small></div><select aria-label="Sort workers" value={sort} onChange={e=>setSort(e.target.value)}><option value="nearest">Highest ranked</option><option value="price">Lowest base rate</option><option value="name">Name A–Z</option></select></div>
+          <section className="hc-results" aria-label="Worker results"><div className="hc-results-head"><div><strong>{workers.length} matching workers</strong></div><select aria-label="Sort workers" value={sort} onChange={e=>setSort(e.target.value)}><option value="nearest">Highest ranked</option><option value="price">Lowest base rate</option><option value="name">Name A–Z</option></select></div>
             <div className="hc-worker-list">
               {!loadingWorkers && !workerError && pagedWorkers.map(w => {
                 const name = w.full_name || "Unnamed worker";
@@ -164,12 +171,11 @@ export default function ClientDashboard() {
                     </div>
                     <p style={{fontSize:12,margin:"8px 0"}}><strong>Ranking score: {w.ranking_score ?? "—"}/100</strong> · {w.completed_jobs ?? 0} completed jobs · {w.distance_km == null ? "Distance unavailable" : `${w.distance_km} km from reference`}</p>
                     <div className="hc-worker-availability">
-                      <small>LIVE PROFILE STATUS</small>
                       <div><span>{available ? "● Available" : "○ Unavailable"}</span>
-                        <small>Verification: {w.verification_status || "Unknown"}</small></div>
+                        <small>Profile verification: {w.verification_status === 'Pending' ? 'Awaiting Admin review' : w.verification_status || "Unknown"}</small></div>
                     </div>
                     {w.bio && <p style={{margin:"10px 0",fontSize:13}}>{w.bio}</p>}
-                    <button className="hc-book" onClick={() => setNotice(`Booking ${name} will be available after service requests are connected to Laravel.`)}>▣ Book Request</button>
+                    <button className="hc-book" disabled={!available || w.verification_status !== 'Verified' || !w.skills?.length || Number(w.base_rate) <= 0} onClick={() => setBookingWorker(w)}>{w.verification_status !== 'Verified' ? 'Awaiting verification' : !available ? 'Currently unavailable' : 'Book Request'}</button>
                   </article>
                 );
               })}
@@ -187,6 +193,7 @@ export default function ClientDashboard() {
         </div>
       </>}
       </main>
+      {bookingWorker && <ClientBookingDialog worker={bookingWorker} onClose={() => setBookingWorker(null)} onBooked={() => {setBookingWorker(null);navigate('/client/requests');}} />}
       <nav className="hc-mobile-nav" aria-label="Client navigation"><button onClick={()=>chooseNav("Find workers")}>⌖<span>Find workers</span></button><button onClick={()=>chooseNav("My requests")}>▤<span>Requests</span></button><button onClick={()=>chooseNav("Messages")}>◉<span>Messages</span></button><button onClick={()=>setMenuOpen(v=>!v)}>☰<span>More</span></button></nav>
     </div>
   );

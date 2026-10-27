@@ -1,5 +1,12 @@
 import AccountPaymentsPanel from './AccountPaymentsPanel';
-import { useCallback, useEffect, useState } from 'react';
+import WorkerOnboardingPanel from './WorkerOnboardingPanel';
+import AdminVerificationPanel from './AdminVerificationPanel';
+import CommunicationPanel from './CommunicationPanel';
+import PortalRecordsPanel from './PortalRecordsPanel';
+import AdminManagementPanel from './AdminManagementPanel';
+import WorkerCalendarPanel from './WorkerCalendarPanel';
+import ClientRequestsPanel from './ClientRequestsPanel';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api/axios';
 import './OperationsPanel.css';
 
@@ -8,9 +15,9 @@ const errors = (e) => {
   return details ? Object.values(details).flat().join(' ') : (e.response?.data?.message || e.message || 'Request failed');
 };
 const money = v => `₱${Number(v ?? 0).toLocaleString('en-PH', {minimumFractionDigits:2,maximumFractionDigits:2})}`;
-const requestDetail = j => `${j.category_name} · ${j.service_address} · ${new Date(j.scheduled_date).toLocaleString()} · ${money(j.total_amount)} provisional`;
+const requestDetail = j => `${j.category_name} · ${j.service_address} · ${new Date(j.scheduled_date).toLocaleString()} · ${money(j.total_amount)}${j.quote_status === 'Accepted' ? ' agreed' : j.quote_status === 'Legacy' ? '' : ' estimate'}`;
 
-export default function OperationsPanel({ role, section }) {
+export default function OperationsPanel({ role, section, preview=false, onViewAll, onChanged }) {
   const [rows, setRows] = useState([]);
   const specialProfile = ['Settings','Profile & services','Profile & Services','System settings','System Settings'].includes(section);
   const specialPayments = (role==='client' && section==='Payments') || (role==='worker' && section==='Earnings');
@@ -18,86 +25,119 @@ export default function OperationsPanel({ role, section }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [reason, setReason] = useState('Reviewed supporting documents');
   const [review, setReview] = useState({});
+  const [quotes, setQuotes] = useState({});
   const [workerId, setWorkerId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [workerOptions, setWorkerOptions] = useState([]);
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
   const [form, setForm] = useState({job_description:'',service_address:'',scheduled_date:''});
+  const loadVersion = useRef(0);
   const endpoint = role === 'client' ? '/api/client/requests' : role === 'worker' ? '/api/worker/requests' : section === 'Audit logs' ? '/api/admin/audit-logs' : '/api/admin/verifications';
-  const supported = (role === 'client' && section === 'My Requests') ||
-    (role === 'worker' && ['Job requests','Active jobs','Calendar','Earnings'].includes(section)) ||
-    (role === 'admin' && ['Worker verification','Audit logs'].includes(section));
+  const supported = (role === 'worker' && ['Job requests','Active jobs','Calendar','Earnings'].includes(section)) ||
+    (role === 'admin' && section==='Audit logs');
 
-  const load = useCallback(async () => {
-    if (specialProfile || specialPayments || specialDocs) return <AccountPaymentsPanel role={role} section={section}/>;
+  const load = useCallback(async ({background=false,signal}={}) => {
+    if (specialProfile || specialPayments || specialDocs) return;
   if (!supported) return;
-    setBusy(true); setError('');
+    const version=++loadVersion.current;
+    if(!background)setBusy(true);
     try {
-      const {data} = await api.get(endpoint);
+      const {data} = await api.get(endpoint, {signal,params: {page, ...(role === 'worker' ? {view: section === 'Active jobs' ? 'active' : section === 'Job requests' ? 'requests' : undefined} : {})}});
+      if(signal?.aborted || version!==loadVersion.current)return;
+      setError('');
       setRows(Array.isArray(data.data) ? data.data : []);
-    } catch(e) { setError(errors(e)); }
-    finally {setBusy(false);}
-  }, [endpoint,supported]);
-  useEffect(() => {load();}, [load]);
+      setHasNext(Boolean(data.next_page_url));
+    } catch(e) { if(!signal?.aborted && version===loadVersion.current)setError(errors(e)); }
+    finally {if(!signal?.aborted && version===loadVersion.current)setBusy(false);}
+  }, [endpoint,supported,specialProfile,specialPayments,specialDocs,page,role,section]);
   useEffect(() => {
-    if (role !== 'client' || section !== 'My Requests') return;
+    const controller=new AbortController();
+    load({signal:controller.signal});
+    const refresh=()=>{if(document.visibilityState==='visible')load({background:true,signal:controller.signal});};
+    const interval=setInterval(refresh,10000);
+    window.addEventListener('focus',refresh);
+    return()=>{controller.abort();clearInterval(interval);window.removeEventListener('focus',refresh);};
+  }, [load]);
+  useEffect(() => {
+    if (role !== 'client' || section !== 'Request a Worker') return;
     api.get('/api/workers').then(({data}) => setWorkerOptions((data.data || []).filter(w => w.verification_status === 'Verified' && w.is_available)))
       .catch(e => setError(errors(e)));
   }, [role,section]);
 
   async function act(method,url,payload) {
     setBusy(true);setError('');setNotice('');
-    try { const {data}=await api({method,url,data:payload});setNotice(data.message || 'Saved successfully');await load(); }
+    try { const {data}=await api({method,url,data:payload});setNotice(data.message || 'Saved successfully');await load();onChanged?.(); }
     catch(e) {setError(errors(e));} finally {setBusy(false);}
+  }
+  async function exportAudit() {
+    setBusy(true);setError('');
+    try {
+      const logs=[];let current=1,more=true;
+      while(more){const {data}=await api.get('/api/admin/audit-logs',{params:{page:current}});logs.push(...data.data);more=Boolean(data.next_page_url);current++;}
+      const escape=value=>{let text=String(value??'');if(/^[=+@\-\t\r]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';};
+      const rows=[['Date','Administrator','Action','Target type','Target ID','Details'],...logs.map(log=>[log.created_at,log.administrator,log.action_type,log.target_type,log.target_id,log.description])];
+      const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(row=>row.map(escape).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='hanaply-audit-logs.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(e){setError(errors(e));}finally{setBusy(false);}
   }
   const selectedWorker=workerOptions.find(w=>String(w.worker_id)===String(workerId));
   const skills=selectedWorker?.skills || [];
-  if (specialProfile || specialPayments || specialDocs) return <AccountPaymentsPanel role={role} section={section}/>;
-  if (!supported) return <section className="ho-card"><h2>{section}</h2><p>This section is not connected yet. No database operations are available here.</p></section>;
+  if(role==='client'&&section==='My Requests')return <ClientRequestsPanel/>;
+  if (['Messages','Notifications'].includes(section)) return <CommunicationPanel key={section} role={role} section={section}/>;
+  if (role === 'admin' && ['Client accounts','Worker accounts','Rates & categories'].includes(section)) return <AdminManagementPanel key={section} section={section}/>;
+  if (role === 'admin' && section === 'System settings') return <><AdminManagementPanel section={section}/><AccountPaymentsPanel role={role} section="Account details"/></>;
+  if (role === 'worker' && section === 'Calendar') return <WorkerCalendarPanel />;
+  if (['Reviews','Jobs & disputes','Support'].includes(section) || (role==='admin' && section==='Payments')) return <PortalRecordsPanel key={section} section={section}/>;
+  if (role === 'worker' && specialProfile) return <><WorkerOnboardingPanel /><AccountPaymentsPanel role={role} section="Account details"/></>;
+  if (role==='admin' && (section==='Worker verification'||specialDocs)) return <AdminVerificationPanel />;
+  if (specialProfile || specialPayments) return <AccountPaymentsPanel role={role} section={section}/>;
+  if (!supported) return <section className="ho-card"><h2>Page not found</h2></section>;
   return <section className="ho-panel">
-    <h2>{section}</h2>
-    <p className="ho-muted">Live records from your Laravel database; page 1 only. Changes are stored in MySQL.</p>
+    <div className="ho-toolbar"><h2>{preview?'Incoming requests':section}</h2><div className="ho-actions"><button className="ho-button-secondary" disabled={busy} onClick={()=>load()}>Refresh</button>{preview&&<button onClick={onViewAll}>View all requests</button>}</div></div>
+    {role==='admin' && section==='Audit logs' && <button disabled={busy} onClick={exportAudit}>Export audit logs</button>}
     {error && <p className="ho-error" role="alert">{error}</p>}
     {notice && <p className="ho-success" role="status">{notice}</p>}
     {busy && <p role="status">Updating…</p>}
-    {role==='client' && <form className="ho-card ho-form" onSubmit={e=>{e.preventDefault(); act('post','/api/client/requests',{...form,worker_id:Number(workerId),category_id:Number(categoryId)});}}>
+    {role==='client' && <form className="ho-card ho-form" onSubmit={e=>{e.preventDefault(); act('post','/api/client/requests',{...form,scheduled_date:new Date(form.scheduled_date).toISOString(),worker_id:Number(workerId),category_id:Number(categoryId)});}}>
       <h3>Request a worker</h3>
       <label>Worker<select required value={workerId} onChange={e=>{setWorkerId(e.target.value);setCategoryId('');}}><option value="">Select verified worker</option>{workerOptions.map(w=><option key={w.worker_id} value={w.worker_id}>{w.full_name} — {money(w.base_rate)} base rate</option>)}</select></label>
       <label>Service<select required value={categoryId} onChange={e=>setCategoryId(e.target.value)}><option value="">Select skill</option>{skills.map(s=><option key={s.category_id} value={s.category_id}>{s.category_name}</option>)}</select></label>
       <label>Service address<input required maxLength={255} value={form.service_address} onChange={e=>setForm(v=>({...v,service_address:e.target.value}))}/></label>
       <label>Schedule<input required type="datetime-local" value={form.scheduled_date} onChange={e=>setForm(v=>({...v,scheduled_date:e.target.value}))}/></label>
       <label>Job description<textarea required minLength={10} value={form.job_description} onChange={e=>setForm(v=>({...v,job_description:e.target.value}))}/></label>
-      <p className="ho-muted">The worker's base rate is provisional; payment is not collected here.</p>
+      <p className="ho-muted">Review the Worker’s quote before work begins.</p>
       <button disabled={busy || !workerId || !categoryId}>Send request</button>
     </form>}
-    <div className="ho-list">
-      {rows.length===0 && !busy && <p className="ho-card">No records found.</p>}
-      {rows.filter(j => role !== 'worker' || section !== 'Active jobs' || ['Accepted','In Progress'].includes(j.status))
-        .map(j=><article key={j.request_id ?? j.worker_id ?? j.log_id} className="ho-card">
+    {role==='admin'&&section==='Audit logs'?<div className="ho-table-wrap"><table className="ho-data-table"><caption className="ho-sr-only">Audit logs</caption><thead><tr><th scope="col">Date</th><th scope="col">Administrator</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Details</th></tr></thead><tbody>{rows.map(log=><tr key={log.log_id}><td>{new Date(log.created_at.includes('T')?log.created_at:log.created_at.replace(' ','T')+'Z').toLocaleString()}</td><td>{log.administrator}</td><td>{log.action_type}</td><td>{log.target_type} #{log.target_id}</td><td>{log.description}</td></tr>)}{!rows.length&&<tr><td colSpan={5} className="ho-table-empty">{busy?'Loading audit logs…':'No audit records found.'}</td></tr>}</tbody></table></div>:<div className="ho-list">
+      {rows.length===0 && !busy && <div className="ho-card ho-empty"><h3>{role==='worker' && section==='Job requests'?'No pending requests':role==='worker' && section==='Active jobs'?'No active jobs':'No records found'}</h3><p>{role==='worker' && section==='Job requests'?'New requests assigned to your account will appear here.':role==='worker' && section==='Active jobs'?'Accepted requests will appear here.':'There are no records on this page.'}</p></div>}
+      {(preview?rows.slice(0,3):rows).map(j=><article key={j.request_id ?? j.worker_id ?? j.audit_id ?? j.log_id} className="ho-card">
           {role!=='admin' && <>
             <h3>#{j.request_id} — {role==='client'?j.worker_name:j.client_name}</h3>
             <p>{requestDetail(j)}</p><p>{j.job_description}</p><strong>Status: {j.status}</strong>
+            {j.quote_status && j.quote_status !== 'Legacy' && <div className="ho-quote"><p>Quote: <strong>{j.quote_status}</strong>{j.quoted_amount != null && ` · ${money(j.quoted_amount)}`}</p>{j.quote_notes && <p>{j.quote_notes}</p>}
+              {role === 'client' && j.quote_status === 'Proposed' && ['Pending','Accepted'].includes(j.status) && <button disabled={busy} onClick={() => act('post', `/api/client/requests/${j.request_id}/quote/accept`, {quote_version:j.quote_version})}>Accept quote of {money(j.quoted_amount)}</button>}
+            </div>}
+            {role === 'worker' && !preview && ['Pending','Accepted'].includes(j.status) && <form className="ho-form" onSubmit={e => {e.preventDefault();act('put', `/api/worker/requests/${j.request_id}/quote`, {quoted_amount:Number(quotes[j.request_id]?.amount ?? j.quoted_amount ?? j.total_amount),quote_notes:quotes[j.request_id]?.notes ?? j.quote_notes ?? ''});}}>
+              <label>Quote amount (PHP)<input required type="number" min="1" max="1000000" step="0.01" value={quotes[j.request_id]?.amount ?? j.quoted_amount ?? j.total_amount} onChange={e => setQuotes(v => ({...v,[j.request_id]:{...v[j.request_id],amount:e.target.value}}))}/></label>
+              <label>Scope of work<textarea required minLength={5} maxLength={2000} value={quotes[j.request_id]?.notes ?? j.quote_notes ?? ''} onChange={e => setQuotes(v => ({...v,[j.request_id]:{...v[j.request_id],notes:e.target.value}}))}/></label><button disabled={busy}>Send quote</button>
+            </form>}
             <div className="ho-actions">
-              {role==='client' && ['Pending','Accepted'].includes(j.status) && <button disabled={busy} onClick={()=>act('post',`/api/client/requests/${j.request_id}/cancel`)}>Cancel request</button>}
-              {role==='client' && j.status==='Completed' && <>
+              {role==='client' && ['Pending','Accepted'].includes(j.status) && <button className="ho-button-danger" disabled={busy} onClick={()=>act('post',`/api/client/requests/${j.request_id}/cancel`)}>Cancel request</button>}
+              {role==='client' && j.status==='Completed' && !j.submitted_rating && <>
                 <select aria-label="Rating" value={review[j.request_id]?.rating_score||5} onChange={e=>setReview(v=>({...v,[j.request_id]:{...v[j.request_id],rating_score:Number(e.target.value)}}))}>{[5,4,3,2,1].map(n=><option key={n} value={n}>{n} stars</option>)}</select>
                 <input placeholder="Review comment (optional)" value={review[j.request_id]?.review_comment||''} onChange={e=>setReview(v=>({...v,[j.request_id]:{...v[j.request_id],review_comment:e.target.value}}))}/>
                 <button disabled={busy} onClick={()=>act('post',`/api/client/requests/${j.request_id}/review`,{rating_score:review[j.request_id]?.rating_score||5,review_comment:review[j.request_id]?.review_comment||''})}>Submit review</button>
               </>}
-              {role==='worker' && (j.status==='Pending' ? ['Accepted','Declined'] : j.status==='Accepted' ? ['In Progress'] : j.status==='In Progress' ? ['Completed']:[]).map(status=><button disabled={busy} key={status} onClick={()=>act('patch',`/api/worker/requests/${j.request_id}/status`,{status})}>{status}</button>)}
+              {role==='client' && j.submitted_rating && <p>Your rating: {j.submitted_rating}/5</p>}
+              {role==='worker' && (j.status==='Pending' ? ['Accepted','Declined'] : j.status==='Accepted' ? ['In Progress'] : j.status==='In Progress' ? ['Completed']:[]).map(status=><button className={status==='Declined'?'ho-button-danger':''} disabled={busy || (status==='In Progress' && !['Legacy','Accepted'].includes(j.quote_status))} key={status} onClick={()=>act('patch',`/api/worker/requests/${j.request_id}/status`,{status})}>{status === 'Accepted' ? 'Accept request' : status === 'Declined' ? 'Decline request' : status === 'In Progress' ? 'Start work' : 'Complete job'}</button>)}
             </div>
-          </>}
-          {role==='admin' && section==='Worker verification' && <>
-            <h3>Worker #{j.worker_id} — {j.full_name}</h3><p>{j.email} · {j.account_status}</p><p>Current verification: <strong>{j.verification_status}</strong></p>
-            <p className="ho-muted">Check real worker documents and identification before approving. This interface does not provide document preview yet.</p>
-            <label>Decision reason<input value={reason} minLength={5} onChange={e=>setReason(e.target.value)}/></label>
-            <div className="ho-actions">{['Verified','Needs Review','Rejected'].map(status=><button key={status} disabled={busy||reason.trim().length<5} onClick={()=>act('patch',`/api/admin/verifications/${j.worker_id}`,{verification_status:status,reason})}>{status}</button>)}</div>
           </>}
           {role==='admin' && section==='Audit logs' && <>
             <h3>{j.action_type} — {j.administrator}</h3><p>{j.description}</p><small>{j.created_at}</small>
           </>}
         </article>)}
-    </div>
+    </div>}
+    {!preview&&<nav className="ho-pagination" aria-label="Records pagination"><button className="ho-button-secondary" disabled={page <= 1 || busy} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page}</span><button className="ho-button-secondary" disabled={!hasNext || busy} onClick={() => setPage(page + 1)}>Next</button></nav>}
   </section>;
 }
