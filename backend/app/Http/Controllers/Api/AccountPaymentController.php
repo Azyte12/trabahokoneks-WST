@@ -67,6 +67,7 @@ class AccountPaymentController extends Controller
         }
         DB::transaction(function () use ($request, $data): void {
             $request->user()->forceFill(['password_hash' => Hash::make($data['password']), 'remember_token' => null])->save();
+            DB::table('users')->where('user_id', $request->user()->user_id)->increment('api_token_version');
             $sessions = DB::table('sessions')->where('user_id', $request->user()->user_id);
             if ($request->hasSession()) {
                 $sessions->where('id', '!=', $request->session()->getId());

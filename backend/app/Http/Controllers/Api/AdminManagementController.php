@@ -56,6 +56,7 @@ class AdminManagementController extends Controller
                 return;
             }
             DB::table('users')->where('user_id', $userId)->update(['account_status' => $data['account_status'], 'remember_token' => null, 'updated_at' => now()]);
+            DB::table('users')->where('user_id', $userId)->increment('api_token_version');
             if ($data['account_status'] !== 'active') {
                 DB::table('sessions')->where('user_id', $userId)->delete();
                 DB::table('worker_profiles')->where('user_id', $userId)->update(['is_available' => false, 'updated_at' => now()]);

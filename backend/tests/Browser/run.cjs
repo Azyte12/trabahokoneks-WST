@@ -7,6 +7,8 @@ const { spawn, spawnSync } = require('node:child_process');
 const WebSocket = require('../../../frontend/node_modules/ws');
 const root = path.resolve(__dirname, '../..');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'hanaply-browser-'));
+const testStorage = path.join(temp, 'storage');
+for (const directory of ['app/private', 'app/public', 'framework/cache/data', 'framework/cache/locks', 'framework/sessions', 'framework/views', 'logs']) fs.mkdirSync(path.join(testStorage, directory), {recursive:true});
 const password = crypto.randomBytes(20).toString('hex');
 const database = path.join(temp, 'database.sqlite');
 const backendPort = 18000 + crypto.randomInt(20000);
@@ -17,7 +19,7 @@ const pdfObjects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 
 let pdf='%PDF-1.4\n';const offsets=[0];for(let i=0;i<pdfObjects.length;i++){offsets.push(Buffer.byteLength(pdf));pdf+=`${i+1} 0 obj\n${pdfObjects[i]}\nendobj\n`;}
 const xref=Buffer.byteLength(pdf);pdf+='xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
 fs.writeFileSync(documentFile,pdf);
-const env = { ...process.env, HANAPLY_BROWSER_TEST: '1', HANAPLY_BROWSER_PASSWORD: password, HANAPLY_BROWSER_PAGINATION:process.argv.includes('--verification-only')?'1':'0', APP_ENV: 'local', APP_DEBUG: 'false', DB_CONNECTION: 'sqlite', DB_DATABASE: database, DB_URL: '', SESSION_DRIVER: 'file', SESSION_DOMAIN: 'localhost', SESSION_SECURE_COOKIE: 'false', CACHE_STORE: 'array', PAYMONGO_SECRET_KEY: '', PAYMONGO_WEBHOOK_SECRET: '', PAYMONGO_LIVEMODE: 'false' };
+const env = { ...process.env, HANAPLY_BROWSER_TEST: '1', HANAPLY_BROWSER_PASSWORD: password, HANAPLY_BROWSER_PAGINATION:process.argv.includes('--verification-only')?'1':'0', APP_ENV: 'local', APP_DEBUG: 'false', DB_CONNECTION: 'sqlite', DB_DATABASE: database, DB_URL: '', LARAVEL_STORAGE_PATH:testStorage, JWT_SECRET:crypto.randomBytes(64).toString('hex'), SESSION_DRIVER: 'file', SESSION_DOMAIN: 'localhost', SESSION_SECURE_COOKIE: 'false', CACHE_STORE: 'file', PAYMONGO_SECRET_KEY: '', PAYMONGO_WEBHOOK_SECRET: '', PAYMONGO_LIVEMODE: 'false' };
 const fixture = spawnSync('php', ['tests/Browser/fixtures.php'], { cwd: root, env, encoding: 'utf8', windowsHide: true });
 if (fixture.status !== 0) throw new Error('Browser fixture setup failed: ' + fixture.stderr + fixture.stdout);
 const server = spawn('php', ['artisan', 'serve', '--host=127.0.0.1', '--port=' + backendPort, '--no-reload'], { cwd: root, env, windowsHide: true, stdio: 'ignore' });
@@ -54,6 +56,29 @@ async function login(role) {
   await navigate('/' + role + '/dashboard'); await text('portal');
 }
 function pass(message) { console.log('PASS ' + message); }
+async function checkJwt() {
+  await navigate('/login');
+  const result = await evaluate(`(async()=>{
+    const call=(method,path,token,body)=>fetch('http://localhost:8000'+path,{method,credentials:'omit',cache:'no-store',headers:{Accept:'application/json','Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});
+    const login=await call('POST','/api/v1/auth/login',null,{email:'client@browser.example.test',password:${JSON.stringify(password)}});
+    if(login.status!==200)return {login:login.status};
+    const original=(await login.json()).data.access_token;
+    const me=await call('GET','/api/v1/auth/me',original);
+    const catalog=await call('GET','/api/v1/skill-categories',original);
+    const legacy=await call('GET','/api/me',original);
+    const refresh=await call('POST','/api/v1/auth/refresh',original);
+    if(refresh.status!==200)return {login:login.status,refresh:refresh.status};
+    const replacement=(await refresh.json()).data.access_token;
+    const oldToken=await call('GET','/api/v1/auth/me',original);
+    const refreshed=await call('GET','/api/v1/auth/me',replacement);
+    const logout=await call('POST','/api/v1/auth/logout',replacement);
+    const loggedOut=await call('GET','/api/v1/auth/me',replacement);
+    return {login:login.status,me:me.status,catalog:catalog.status,legacy:legacy.status,refresh:refresh.status,rotated:original!==replacement,oldToken:oldToken.status,refreshed:refreshed.status,logout:logout.status,loggedOut:loggedOut.status};
+  })()`);
+  const expected={login:200,me:200,catalog:200,legacy:401,refresh:200,rotated:true,oldToken:401,refreshed:200,logout:200,loggedOut:401};
+  if(JSON.stringify(result)!==JSON.stringify(expected))throw new Error('JWT request checks failed: '+JSON.stringify(result));
+  pass('JWT login, catalog access, refresh rotation and persistent logout revocation without portal cookies');
+}
 async function checkLayouts() {
   await navigate('/admin/dashboard');await text('Welcome, Browser Admin');
   const separated=await evaluate(`(()=>{const cards=Array.from(document.querySelectorAll('.hp-dashboard>.hp-card'));return cards.length>=2&&cards[1].getBoundingClientRect().top-cards[0].getBoundingClientRect().bottom>=20;})()`);if(!separated)throw new Error('Dashboard cards have insufficient spacing');
@@ -89,6 +114,8 @@ async function checkLayouts() {
     await command('Network.enable');
     await command('Emulation.setDeviceMetricsOverride', {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
     await command('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:8000/*' }] });
+    await checkJwt();
+    if(process.argv.includes('--jwt-only')){console.log('JWT browser acceptance passed.');return;}
     if(process.argv.includes('--layout-only')){await login('admin');await checkLayouts();console.log('Layout checks passed. Screenshot: '+path.join(temp,'admin-dashboard.png'));return;}
     await login('worker'); await navigate('/worker/profile-services'); await text('Verification: Pending');
     await label('About your services', 'Local electrical services'); await label('Base rate (PHP)', '500'); await label('Service radius (km)', '10'); await label('Years of experience', '2');

@@ -2,44 +2,20 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
+use App\Http\Requests\Api\V1\RegisterUserRequest;
+use App\Traits\RegistersUsers;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    public function register(Request $request)
+    use RegistersUsers;
+
+    public function register(RegisterUserRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'full_name' => ['required', 'string', 'max:150'],
-            'email' => ['required', 'email', 'max:100', 'unique:users,email'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
-            'role' => ['required', Rule::in(['client', 'worker'])],
-            'contact_number' => ['required', 'string', 'max:20'],
-        ]);
-
-        $user = DB::transaction(function () use ($validated) {
-            $user = User::create([
-                'full_name' => $validated['full_name'],
-                'email' => $validated['email'],
-                'password_hash' => Hash::make($validated['password']),
-                'role' => $validated['role'],
-                'contact_number' => $validated['contact_number'],
-                'account_status' => 'active',
-            ]);
-
-            if ($user->role === 'client') {
-                $user->clientProfile()->create();
-            } else {
-                $user->workerProfile()->create(['verification_status' => 'Pending', 'is_available' => false]);
-            }
-
-            return $user;
-        });
+        $user = $this->registerUser($request->validated());
 
         return response()->json([
             'message' => 'Registration successful',

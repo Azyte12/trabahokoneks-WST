@@ -5,10 +5,21 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 
-class User extends Authenticatable
+class User extends Authenticatable implements JWTSubject
 {
     use HasFactory, Notifiable;
+
+    public function getJWTIdentifier(): int
+    {
+        return (int) $this->getKey();
+    }
+
+    public function getJWTCustomClaims(): array
+    {
+        return ['ver' => (int) $this->api_token_version];
+    }
 
     protected $primaryKey = 'user_id';
 
@@ -24,6 +35,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password_hash',
         'remember_token',
+        'api_token_version',
     ];
 
     protected function casts(): array
@@ -31,6 +43,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password_hash' => 'hashed',
+            'api_token_version' => 'integer',
         ];
     }
 

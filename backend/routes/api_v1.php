@@ -1,9 +1,21 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\SkillCategoryController;
 use Illuminate\Support\Facades\Route;
+use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 
-Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
+Route::prefix('auth')->name('auth.')->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->group(function (): void {
+    Route::post('register', [AuthController::class, 'register'])->middleware('throttle:6,1')->name('register');
+    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login');
+    Route::middleware(['auth.v1:token', 'active'])->group(function (): void {
+        Route::get('me', [AuthController::class, 'me'])->name('me');
+        Route::post('refresh', [AuthController::class, 'refresh'])->middleware('throttle:6,1')->name('refresh');
+        Route::post('logout', [AuthController::class, 'logout'])->name('logout');
+    });
+});
+
+Route::middleware(['auth.v1', 'active'])->group(function (): void {
     Route::apiResource('skill-categories', SkillCategoryController::class)
         ->only(['index', 'show'])->parameters(['skill-categories' => 'skillCategory']);
 });

@@ -1,6 +1,7 @@
 
 <?php
 
+use App\Http\Middleware\AuthenticateVersionedApi;
 use App\Http\Middleware\EnsureAccountActive;
 use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Foundation\Application;
@@ -29,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => EnsureUserHasRole::class,
             'active' => EnsureAccountActive::class,
+            'auth.v1' => AuthenticateVersionedApi::class,
         ]);
 
         // Prevent unauthenticated requests from
