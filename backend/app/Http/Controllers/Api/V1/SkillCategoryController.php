@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Requests\Api\V1\ReplaceSkillCategoryRequest;
 use App\Http\Requests\Api\V1\StoreSkillCategoryRequest;
 use App\Http\Resources\V1\SkillCategoryResource;
 use App\Models\SkillCategory;
@@ -16,6 +17,23 @@ class SkillCategoryController extends APIController
     use CreatesSkillCategories;
 
     private const CATEGORY_IN_USE = 'This category is in use. Deactivate it instead.';
+
+    public function replace(ReplaceSkillCategoryRequest $request, SkillCategory $skillCategory): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $skillCategory): JsonResponse {
+            $category = SkillCategory::query()->lockForUpdate()->findOrFail($skillCategory->category_id);
+            $category->fill($request->mappedAttributes());
+            if ($category->isDirty()) {
+                $category->save();
+                DB::table('audit_logs')->insert([
+                    'admin_id' => $request->user()->user_id, 'action_type' => 'service_category', 'target_type' => 'skill_category',
+                    'target_id' => $category->category_id, 'description' => 'Replaced '.$category->category_name.'; '.$request->validated('data.meta.reason'), 'created_at' => now(),
+                ]);
+            }
+
+            return $this->ok('Service category replaced.', (new SkillCategoryResource($category))->resolve($request));
+        });
+    }
 
     public function destroy(Request $request, SkillCategory $skillCategory): JsonResponse
     {

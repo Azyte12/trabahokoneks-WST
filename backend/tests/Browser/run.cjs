@@ -29,10 +29,11 @@ const chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first
 let socket, seq = 0;
 const pending = new Map();
 const apiRequests = new Map();
+const apiFailures = [];
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(action, message) { for (let i = 0; i < 100; i++) { try { if (await action()) return; } catch {} await sleep(150); } throw new Error(message); }
-function command(method, params = {}) { return new Promise((resolve, reject) => { const id = ++seq; const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP timeout: ' + method)); }, 20000); pending.set(id, { resolve: value => { clearTimeout(timer); resolve(value); }, reject }); socket.send(JSON.stringify({ id, method, params })); }); }
-async function evaluate(expression) { const value = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (value.exceptionDetails) throw new Error(value.exceptionDetails.exception?.description || 'Browser evaluation failed'); return value.result.value; }
+function command(method, params = {}, timeout = 20000) { return new Promise((resolve, reject) => { const id = ++seq; const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP timeout: ' + method)); }, timeout); pending.set(id, { resolve: value => { clearTimeout(timer); resolve(value); }, reject }); socket.send(JSON.stringify({ id, method, params })); }); }
+async function evaluate(expression, timeout = 20000) { const value = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, timeout); if (value.exceptionDetails) throw new Error(value.exceptionDetails.exception?.description || 'Browser evaluation failed'); return value.result.value; }
 async function text(value) { await until(() => evaluate(`document.body.innerText.includes(${JSON.stringify(value)})`), 'Missing browser text: ' + value); }
 async function click(name) { await until(() => evaluate(`(()=>{const button=Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()===${JSON.stringify(name)}&&!b.disabled);if(!button)return false;button.click();return true;})()`), 'Missing button: ' + name); }
 async function label(name, value) { await until(() => evaluate(`(()=>{const label=Array.from(document.querySelectorAll('label')).find(l=>l.textContent.includes(${JSON.stringify(name)}));const element=label?.querySelector('input,textarea,select');if(!element)return false;Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element),'value').set.call(element,${JSON.stringify(value)});element.dispatchEvent(new Event('input',{bubbles:true}));element.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`), 'Missing field: ' + name); }
@@ -95,6 +96,21 @@ async function checkJwt() {
     const saved=await call('GET','/api/v1/skill-categories/'+createdCategory.category_id,adminToken);
     const duplicate=await call('POST','/api/v1/skill-categories',adminToken,payload);
     const hidden=await call('GET','/api/v1/skill-categories/'+createdCategory.category_id,original);
+    const writePath='/api/v1/skill-categories/'+createdCategory.category_id;
+    const deniedReplace=await call('PUT',writePath,original,payload);
+    const partial=await call('PUT',writePath,adminToken,{data:{type:'skill-categories',attributes:{is_active:false},meta:{reason:'Reject incomplete replacement'}}});
+    const replacePayload={data:{type:'skill-categories',attributes:{category_name:'Browser API Replaced',description:null,is_active:false},meta:{reason:'Replace the isolated test category'}}};
+    const replaced=await call('PUT',writePath,adminToken,replacePayload);
+    const replacedData=(await replaced.json()).data;
+    const repeatPut=await call('PUT',writePath,adminToken,replacePayload);
+    const repeatData=(await repeatPut.json()).data;
+    const deniedDelete=await call('DELETE',writePath,original);
+    const deleted=await call('DELETE',writePath,adminToken);
+    const missing=await call('GET',writePath,adminToken);
+    const repeatDelete=await call('DELETE',writePath,adminToken);
+    const lifecycle={deniedReplace:deniedReplace.status,partial:partial.status,replaced:replaced.status,
+      replacement:replacedData?.category_id===createdCategory.category_id&&replacedData?.category_name==='Browser API Replaced'&&replacedData?.description===null&&replacedData?.is_active===false,
+      repeatPut:repeatPut.status,idempotent:JSON.stringify(replacedData)===JSON.stringify(repeatData),deniedDelete:deniedDelete.status,deleted:deleted.status,missing:missing.status,repeatDelete:repeatDelete.status};
     const adminLogout=await call('POST','/api/v1/auth/logout',adminToken);
     const writes={forbidden:forbidden.status,created:created.status,location:created.headers.get('Location')?.endsWith('/api/v1/skill-categories/'+createdCategory.category_id)===true,
       inactive:createdCategory.is_active===false,saved:saved.status,duplicate:duplicate.status,hidden:hidden.status,logout:adminLogout.status};
@@ -106,14 +122,15 @@ async function checkJwt() {
     const refreshed=await call('GET','/api/v1/auth/me',replacement);
     const logout=await call('POST','/api/v1/auth/logout',replacement);
     const loggedOut=await call('GET','/api/v1/auth/me',replacement);
-    return {login:login.status,me:me.status,catalog:catalog.status,profiles,filters,writes,legacy:legacy.status,refresh:refresh.status,rotated:original!==replacement,oldToken:oldToken.status,refreshed:refreshed.status,logout:logout.status,loggedOut:loggedOut.status};
-  })()`);
-  const expected={login:200,me:200,catalog:200,profiles:{list:200,compact:true,detail:200,biography:true,publicUser:true,skills:true,privateDocuments:true,ownProfile:200,noClientWorker:true,invalidInclude:422},filters:{filtered:200,matchedWorker:true,nested:200,categoryScoped:true,invalidFilter:422},writes:{forbidden:403,created:201,location:true,inactive:true,saved:200,duplicate:422,hidden:404,logout:200},legacy:401,refresh:200,rotated:true,oldToken:401,refreshed:200,logout:200,loggedOut:401};
+    return {login:login.status,me:me.status,catalog:catalog.status,profiles,filters,writes,lifecycle,legacy:legacy.status,refresh:refresh.status,rotated:original!==replacement,oldToken:oldToken.status,refreshed:refreshed.status,logout:logout.status,loggedOut:loggedOut.status};
+  })()`, 60000);
+  const expected={login:200,me:200,catalog:200,profiles:{list:200,compact:true,detail:200,biography:true,publicUser:true,skills:true,privateDocuments:true,ownProfile:200,noClientWorker:true,invalidInclude:422},filters:{filtered:200,matchedWorker:true,nested:200,categoryScoped:true,invalidFilter:422},writes:{forbidden:403,created:201,location:true,inactive:true,saved:200,duplicate:422,hidden:404,logout:200},lifecycle:{deniedReplace:403,partial:422,replaced:200,replacement:true,repeatPut:200,idempotent:true,deniedDelete:403,deleted:200,missing:404,repeatDelete:404},legacy:401,refresh:200,rotated:true,oldToken:401,refreshed:200,logout:200,loggedOut:401};
   if(JSON.stringify(result)!==JSON.stringify(expected))throw new Error('JWT request checks failed: '+JSON.stringify(result));
   pass('JWT login, catalog access, refresh rotation and persistent logout revocation without portal cookies');
   pass('Versioned worker summaries, detail fields, optional user and skills, and private relationship rejection');
   pass('Combined worker filters, nested category scope and invalid date rejection over HTTP');
   pass('Cookie-free Admin JWT category creation, client denial, duplicate validation and inactive category visibility');
+  pass('Admin PUT replacement, repeat PUT, DELETE and repeat DELETE; client writes and incomplete PUT rejected');
 }
 async function checkLayouts() {
   await navigate('/admin/dashboard');await text('Welcome, Browser Admin');
@@ -143,6 +160,7 @@ async function checkLayouts() {
       } else if (event.method === 'Network.requestWillBeSent' && event.params.request.url.startsWith('http://localhost:8000/')) {
         apiRequests.set(event.params.requestId, new URL(event.params.request.url).pathname);
       } else if (['Network.loadingFinished', 'Network.loadingFailed'].includes(event.method)) {
+        if(event.method==='Network.loadingFailed'&&apiRequests.has(event.params.requestId))apiFailures.push({path:apiRequests.get(event.params.requestId),error:event.params.errorText,blocked:event.params.blockedReason,cors:event.params.corsErrorStatus});
         apiRequests.delete(event.params.requestId);
       }
     });
@@ -211,6 +229,6 @@ async function checkLayouts() {
     await navigate('/admin/disputes');await text('Report #1');await click('Review');await label('Report decision','Resolved');await label('Review notes','Reviewed with both parties.');await click('Save report decision');await text('Decision saved and reporter notified.');pass('Admin reports, payments, audit logs and notifications');
     await checkLayouts();
     console.log('Browser acceptance passed. Screenshot: ' + path.join(temp, 'admin-dashboard.png'));
-  } catch (error) { console.error(error.message); console.error('Pending API paths: '+JSON.stringify([...apiRequests.values()])); if (socket?.readyState === WebSocket.OPEN) { const screenshot = await command('Page.captureScreenshot', { format: 'png' }).catch(() => null); if (screenshot) { fs.writeFileSync(path.join(temp, 'failure.png'), Buffer.from(screenshot.data, 'base64')); console.error('Failure screenshot: ' + path.join(temp, 'failure.png')); } console.error((await evaluate('document.body.innerText').catch(() => '')).slice(0, 2500)); } process.exitCode = 1; }
+  } catch (error) { console.error(error.message); console.error('Pending API paths: '+JSON.stringify([...apiRequests.values()])); console.error('Failed API requests: '+JSON.stringify(apiFailures)); if (socket?.readyState === WebSocket.OPEN) { const screenshot = await command('Page.captureScreenshot', { format: 'png' }).catch(() => null); if (screenshot) { fs.writeFileSync(path.join(temp, 'failure.png'), Buffer.from(screenshot.data, 'base64')); console.error('Failure screenshot: ' + path.join(temp, 'failure.png')); } console.error((await evaluate('document.body.innerText').catch(() => '')).slice(0, 2500)); } process.exitCode = 1; }
   finally { socket?.close(); for (const child of [server, chrome]) { if (child.pid) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 }); } spawnSync('php', ['tests/Browser/fixtures.php', 'cleanup'], {cwd: root, env, windowsHide: true, stdio: 'ignore', timeout: 5000}); }
 })();
