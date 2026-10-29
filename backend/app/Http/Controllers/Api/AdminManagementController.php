@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Notification;
+use App\Traits\CreatesSkillCategories;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +13,8 @@ use Illuminate\Validation\ValidationException;
 
 class AdminManagementController extends Controller
 {
+    use CreatesSkillCategories;
+
     private function admin(Request $request): void
     {
         abort_unless($request->user()->role === 'admin', 403);
@@ -98,22 +101,25 @@ class AdminManagementController extends Controller
             'description' => ['nullable', 'string', 'max:2000'], 'is_active' => ['required', 'boolean'],
             'reason' => ['required', 'string', 'min:5', 'max:1000'],
         ]);
+        if ($categoryId === null) {
+            $reason = $data['reason'];
+            unset($data['reason']);
+            $category = $this->createSkillCategory($request->user(), $data, $reason);
+
+            return response()->json(['message' => 'Category saved.', 'category_id' => $category->category_id], 201);
+        }
+
         $id = DB::transaction(function () use ($request, $categoryId, $data): int {
             $reason = $data['reason'];
             unset($data['reason']);
-            if ($categoryId !== null) {
-                abort_unless(DB::table('skill_categories')->where('category_id', $categoryId)->lockForUpdate()->first(), 404);
-                DB::table('skill_categories')->where('category_id', $categoryId)->update($data + ['updated_at' => now()]);
-                $id = $categoryId;
-            } else {
-                $id = DB::table('skill_categories')->insertGetId($data + ['created_at' => now(), 'updated_at' => now()], 'category_id');
-            }
-            $this->audit($request, 'service_category', 'skill_category', $id, ($categoryId ? 'Updated ' : 'Created ').$data['category_name'].'; '.$reason);
+            abort_unless(DB::table('skill_categories')->where('category_id', $categoryId)->lockForUpdate()->first(), 404);
+            DB::table('skill_categories')->where('category_id', $categoryId)->update($data + ['updated_at' => now()]);
+            $this->audit($request, 'service_category', 'skill_category', $categoryId, 'Updated '.$data['category_name'].'; '.$reason);
 
-            return $id;
+            return $categoryId;
         });
 
-        return response()->json(['message' => 'Category saved.', 'category_id' => $id], $categoryId ? 200 : 201);
+        return response()->json(['message' => 'Category saved.', 'category_id' => $id]);
     }
 
     public function settings(Request $request): JsonResponse

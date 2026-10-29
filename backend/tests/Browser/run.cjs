@@ -75,15 +75,29 @@ async function checkJwt() {
     const ownProfile=await call('GET','/api/v1/auth/me?include=worker_profile',original);
     const own=(await ownProfile.json()).data;
     const invalidInclude=await call('GET','/api/v1/worker-profiles?include=documents',original);
-    const filtered=await call('GET','/api/v1/worker-profiles?name=Browser*&verification_status=Pending&is_available=0&include=user',original);
+    const filtered=await call('GET','/api/v1/worker-profiles?name=Browser*&verification_status=Pending&is_available=0&include=user&sort=-base_rate,name',original);
     const filteredData=(await filtered.json()).data;
-    const nested=await call('GET','/api/v1/skill-categories/'+category.category_id+'/worker-profiles?name=Browser*&verification_status=Pending&include=user,skills',original);
+    const nested=await call('GET','/api/v1/skill-categories/'+category.category_id+'/worker-profiles?name=Browser*&verification_status=Pending&include=user,skills&sort=-createdAt',original);
     const nestedData=(await nested.json()).data;
     const invalidFilter=await call('GET','/api/v1/worker-profiles?createdAt=2026-02-30',original);
     const filters={filtered:filtered.status,matchedWorker:filteredData.length===1&&filteredData[0].user.full_name==='Browser Worker',nested:nested.status,categoryScoped:nestedData.length===0,invalidFilter:invalidFilter.status};
     const profiles={list:workers.status,compact:!('bio' in summary)&&!('user' in summary)&&!('skills' in summary),detail:details.status,
       biography:'bio' in detail,publicUser:JSON.stringify(Object.keys(detail.user).sort())===JSON.stringify(['full_name','user_id']),
       skills:Array.isArray(detail.skills),privateDocuments:!('documents' in detail),ownProfile:ownProfile.status,noClientWorker:own.worker_profile===null,invalidInclude:invalidInclude.status};
+    const payload={data:{type:'skill-categories',attributes:{category_name:'Browser API Category',description:'Created by an isolated browser test',is_active:false},meta:{reason:'Verify the versioned creation endpoint'}}};
+    const forbidden=await call('POST','/api/v1/skill-categories',original,payload);
+    const adminLogin=await call('POST','/api/v1/auth/login',null,{email:'admin@browser.example.test',password:${JSON.stringify(password)}});
+    if(adminLogin.status!==200)return {adminLogin:adminLogin.status};
+    const adminToken=(await adminLogin.json()).data.access_token;
+    const created=await call('POST','/api/v1/skill-categories',adminToken,payload);
+    if(created.status!==201)return {categoryCreation:created.status};
+    const createdCategory=(await created.json()).data;
+    const saved=await call('GET','/api/v1/skill-categories/'+createdCategory.category_id,adminToken);
+    const duplicate=await call('POST','/api/v1/skill-categories',adminToken,payload);
+    const hidden=await call('GET','/api/v1/skill-categories/'+createdCategory.category_id,original);
+    const adminLogout=await call('POST','/api/v1/auth/logout',adminToken);
+    const writes={forbidden:forbidden.status,created:created.status,location:created.headers.get('Location')?.endsWith('/api/v1/skill-categories/'+createdCategory.category_id)===true,
+      inactive:createdCategory.is_active===false,saved:saved.status,duplicate:duplicate.status,hidden:hidden.status,logout:adminLogout.status};
     const legacy=await call('GET','/api/me',original);
     const refresh=await call('POST','/api/v1/auth/refresh',original);
     if(refresh.status!==200)return {login:login.status,refresh:refresh.status};
@@ -92,13 +106,14 @@ async function checkJwt() {
     const refreshed=await call('GET','/api/v1/auth/me',replacement);
     const logout=await call('POST','/api/v1/auth/logout',replacement);
     const loggedOut=await call('GET','/api/v1/auth/me',replacement);
-    return {login:login.status,me:me.status,catalog:catalog.status,profiles,filters,legacy:legacy.status,refresh:refresh.status,rotated:original!==replacement,oldToken:oldToken.status,refreshed:refreshed.status,logout:logout.status,loggedOut:loggedOut.status};
+    return {login:login.status,me:me.status,catalog:catalog.status,profiles,filters,writes,legacy:legacy.status,refresh:refresh.status,rotated:original!==replacement,oldToken:oldToken.status,refreshed:refreshed.status,logout:logout.status,loggedOut:loggedOut.status};
   })()`);
-  const expected={login:200,me:200,catalog:200,profiles:{list:200,compact:true,detail:200,biography:true,publicUser:true,skills:true,privateDocuments:true,ownProfile:200,noClientWorker:true,invalidInclude:422},filters:{filtered:200,matchedWorker:true,nested:200,categoryScoped:true,invalidFilter:422},legacy:401,refresh:200,rotated:true,oldToken:401,refreshed:200,logout:200,loggedOut:401};
+  const expected={login:200,me:200,catalog:200,profiles:{list:200,compact:true,detail:200,biography:true,publicUser:true,skills:true,privateDocuments:true,ownProfile:200,noClientWorker:true,invalidInclude:422},filters:{filtered:200,matchedWorker:true,nested:200,categoryScoped:true,invalidFilter:422},writes:{forbidden:403,created:201,location:true,inactive:true,saved:200,duplicate:422,hidden:404,logout:200},legacy:401,refresh:200,rotated:true,oldToken:401,refreshed:200,logout:200,loggedOut:401};
   if(JSON.stringify(result)!==JSON.stringify(expected))throw new Error('JWT request checks failed: '+JSON.stringify(result));
   pass('JWT login, catalog access, refresh rotation and persistent logout revocation without portal cookies');
   pass('Versioned worker summaries, detail fields, optional user and skills, and private relationship rejection');
   pass('Combined worker filters, nested category scope and invalid date rejection over HTTP');
+  pass('Cookie-free Admin JWT category creation, client denial, duplicate validation and inactive category visibility');
 }
 async function checkLayouts() {
   await navigate('/admin/dashboard');await text('Welcome, Browser Admin');

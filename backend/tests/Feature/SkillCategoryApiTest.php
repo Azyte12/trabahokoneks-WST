@@ -91,12 +91,12 @@ class SkillCategoryApiTest extends TestCase
         $this->getJson($basePath.'/'.$category->category_id)->assertForbidden();
     }
 
-    #[DataProvider('catalogPaths')]
-    public function test_catalog_routes_do_not_allow_unaudited_writes(string $basePath): void
+    #[DataProvider('catalogWritePaths')]
+    public function test_portal_sessions_cannot_create_categories_through_catalog_routes(string $basePath, int $status): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
 
-        $this->actingAs($admin)->postJson($basePath, ['category_name' => 'Unauthorized shortcut'])->assertMethodNotAllowed();
+        $this->actingAs($admin)->postJson($basePath, ['category_name' => 'Unauthorized shortcut'])->assertStatus($status);
 
         $this->assertDatabaseCount('skill_categories', 0);
     }
@@ -119,5 +119,10 @@ class SkillCategoryApiTest extends TestCase
             'unversioned' => ['/api/skill-categories'],
             'v1' => ['/api/v1/skill-categories'],
         ];
+    }
+
+    public static function catalogWritePaths(): array
+    {
+        return ['legacy remains read only' => ['/api/skill-categories', 405], 'v1 requires a bearer token' => ['/api/v1/skill-categories', 401]];
     }
 }
