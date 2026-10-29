@@ -41,11 +41,10 @@ abstract class BaseWorkerSkillRequest extends FormRequest
     {
         $eligibleUsers = User::query()->where('role', 'worker')->where('account_status', 'active')->select('user_id');
         $rule = Rule::exists('worker_profiles', 'worker_id')->where(fn (Builder $query): Builder => $query->whereIn('user_id', $eligibleUsers));
-        if (! $this->user()->tokenCan(Abilities::CreateWorkerSkill)) {
-            $rule->where('user_id', $this->user()->user_id);
-        }
 
-        return $rule;
+        return $this->user()?->tokenCan(Abilities::CreateWorkerSkill)
+            ? $rule
+            : $rule->where('user_id', $this->user()?->getKey());
     }
 
     protected function categoryRule(): mixed
@@ -72,6 +71,6 @@ abstract class BaseWorkerSkillRequest extends FormRequest
     {
         return ['data' => ['required', 'array'], 'data.type' => ['sometimes', Rule::in(['worker-skills'])],
             'data.attributes' => ['required', 'array:category_id,years_experience', 'min:1'],
-            'data.meta.reason' => [Rule::requiredIf($this->user()->role === 'admin'), 'nullable', 'string', 'min:5', 'max:1000']];
+            'data.meta.reason' => [Rule::requiredIf($this->user()?->role === 'admin'), 'nullable', 'string', 'min:5', 'max:1000']];
     }
 }
