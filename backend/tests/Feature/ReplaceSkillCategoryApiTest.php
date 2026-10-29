@@ -162,13 +162,12 @@ class ReplaceSkillCategoryApiTest extends TestCase
         $this->assertDatabaseCount('audit_logs', 0);
     }
 
-    public function test_missing_records_return_404_and_patch_is_not_treated_as_put(): void
+    public function test_missing_records_return_404_without_creating_or_changing_categories(): void
     {
         $category = SkillCategory::factory()->create();
         $token = $this->token(User::factory()->create(['role' => 'admin']));
 
         $this->api('PUT', '/api/v1/skill-categories/999999', $token, $this->payload())->assertNotFound();
-        $this->api('PATCH', '/api/v1/skill-categories/'.$category->category_id, $token, $this->payload())->assertMethodNotAllowed();
 
         $this->assertModelExists($category);
         $this->assertDatabaseCount('audit_logs', 0);

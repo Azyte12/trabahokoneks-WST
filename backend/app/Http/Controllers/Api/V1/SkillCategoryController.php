@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Requests\Api\V1\BaseSkillCategoryRequest;
 use App\Http\Requests\Api\V1\ReplaceSkillCategoryRequest;
 use App\Http\Requests\Api\V1\StoreSkillCategoryRequest;
+use App\Http\Requests\Api\V1\UpdateSkillCategoryRequest;
 use App\Http\Resources\V1\SkillCategoryResource;
 use App\Models\SkillCategory;
 use App\Traits\CreatesSkillCategories;
@@ -20,18 +22,28 @@ class SkillCategoryController extends APIController
 
     public function replace(ReplaceSkillCategoryRequest $request, SkillCategory $skillCategory): JsonResponse
     {
-        return DB::transaction(function () use ($request, $skillCategory): JsonResponse {
+        return $this->saveChanges($request, $skillCategory, 'Replaced');
+    }
+
+    public function update(UpdateSkillCategoryRequest $request, SkillCategory $skillCategory): JsonResponse
+    {
+        return $this->saveChanges($request, $skillCategory, 'Updated');
+    }
+
+    private function saveChanges(BaseSkillCategoryRequest $request, SkillCategory $skillCategory, string $action): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $skillCategory, $action): JsonResponse {
             $category = SkillCategory::query()->lockForUpdate()->findOrFail($skillCategory->category_id);
             $category->fill($request->mappedAttributes());
             if ($category->isDirty()) {
                 $category->save();
                 DB::table('audit_logs')->insert([
                     'admin_id' => $request->user()->user_id, 'action_type' => 'service_category', 'target_type' => 'skill_category',
-                    'target_id' => $category->category_id, 'description' => 'Replaced '.$category->category_name.'; '.$request->validated('data.meta.reason'), 'created_at' => now(),
+                    'target_id' => $category->category_id, 'description' => $action.' '.$category->category_name.'; '.$request->validated('data.meta.reason'), 'created_at' => now(),
                 ]);
             }
 
-            return $this->ok('Service category replaced.', (new SkillCategoryResource($category))->resolve($request));
+            return $this->ok('Service category '.strtolower($action).'.', (new SkillCategoryResource($category))->resolve($request));
         });
     }
 

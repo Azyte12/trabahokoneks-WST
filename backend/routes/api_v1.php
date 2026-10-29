@@ -25,6 +25,9 @@ Route::middleware(['auth.v1', 'active'])->group(function (): void {
     Route::put('skill-categories/{skillCategory}', [SkillCategoryController::class, 'replace'])
         ->name('skill-categories.replace')->middleware(['auth.v1:token', 'role:admin'])
         ->withoutMiddleware(EnsureFrontendRequestsAreStateful::class);
+    Route::patch('skill-categories/{skillCategory}', [SkillCategoryController::class, 'update'])
+        ->name('skill-categories.update')->middleware(['auth.v1:token', 'role:admin'])
+        ->withoutMiddleware(EnsureFrontendRequestsAreStateful::class);
     Route::apiResource('worker-profiles', WorkerProfileController::class)
         ->only(['index', 'show'])->parameters(['worker-profiles' => 'workerProfile']);
     Route::apiResource('skill-categories.worker-profiles', CategoryWorkersController::class)
