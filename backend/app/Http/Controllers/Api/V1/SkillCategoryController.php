@@ -6,12 +6,42 @@ use App\Http\Requests\Api\V1\StoreSkillCategoryRequest;
 use App\Http\Resources\V1\SkillCategoryResource;
 use App\Models\SkillCategory;
 use App\Traits\CreatesSkillCategories;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SkillCategoryController extends APIController
 {
     use CreatesSkillCategories;
+
+    private const CATEGORY_IN_USE = 'This category is in use. Deactivate it instead.';
+
+    public function destroy(Request $request, SkillCategory $skillCategory): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $skillCategory): JsonResponse {
+            $category = SkillCategory::query()->lockForUpdate()->findOrFail($skillCategory->category_id);
+            if ($category->workerSkills()->exists() || $category->serviceRequests()->exists()) {
+                return $this->error(self::CATEGORY_IN_USE, 409);
+            }
+
+            try {
+                $category->delete();
+            } catch (QueryException $exception) {
+                if (in_array($exception->errorInfo[0] ?? null, ['23000', '23503'], true)) {
+                    return $this->error(self::CATEGORY_IN_USE, 409);
+                }
+                throw $exception;
+            }
+
+            DB::table('audit_logs')->insert([
+                'admin_id' => $request->user()->user_id, 'action_type' => 'service_category', 'target_type' => 'skill_category',
+                'target_id' => $category->category_id, 'description' => 'Deleted '.$category->category_name, 'created_at' => now(),
+            ]);
+
+            return $this->ok('Service category deleted.');
+        });
+    }
 
     public function store(StoreSkillCategoryRequest $request): JsonResponse
     {
