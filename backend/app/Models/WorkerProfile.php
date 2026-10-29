@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Http\Filters\V1\QueryFilter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -33,6 +35,19 @@ class WorkerProfile extends Model
             'is_available' => 'boolean',
             'years_experience' => 'integer',
         ];
+    }
+
+    /** @param Builder<WorkerProfile> $builder */
+    public function scopeFilter(Builder $builder, QueryFilter $filters): Builder
+    {
+        return $filters->apply($builder);
+    }
+
+    /** @param Builder<WorkerProfile> $builder */
+    public function scopeDirectory(Builder $builder): Builder
+    {
+        return $builder->whereHas('user', fn (Builder $users): Builder => $users->where('role', 'worker')->where('account_status', 'active'))
+            ->withAggregate('user', 'full_name');
     }
 
     public function isComplete(): bool
