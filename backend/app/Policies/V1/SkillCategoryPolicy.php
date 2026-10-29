@@ -4,7 +4,9 @@ namespace App\Policies\V1;
 
 use App\Models\SkillCategory;
 use App\Models\User;
+use App\Permissions\V1\Abilities;
 use Illuminate\Auth\Access\Response;
+use Illuminate\Support\Facades\Auth;
 
 class SkillCategoryPolicy
 {
@@ -34,7 +36,7 @@ class SkillCategoryPolicy
      */
     public function create(User $user): bool
     {
-        return $user->account_status === 'active' && $user->role === 'admin';
+        return $this->permits($user, Abilities::CreateCategory);
     }
 
     /**
@@ -42,12 +44,12 @@ class SkillCategoryPolicy
      */
     public function update(User $user, SkillCategory $skillCategory): bool
     {
-        return $this->create($user);
+        return $this->permits($user, Abilities::UpdateCategory);
     }
 
     public function replace(User $user, SkillCategory $skillCategory): bool
     {
-        return $this->create($user);
+        return $this->permits($user, Abilities::ReplaceCategory);
     }
 
     /**
@@ -55,7 +57,13 @@ class SkillCategoryPolicy
      */
     public function delete(User $user, SkillCategory $skillCategory): bool
     {
-        return $this->create($user);
+        return $this->permits($user, Abilities::DeleteCategory);
+    }
+
+    private function permits(User $user, string $ability): bool
+    {
+        return $user->account_status === 'active' && $user->role === 'admin'
+            && (Auth::getDefaultDriver() !== 'api' || $user->tokenCan($ability));
     }
 
     /**

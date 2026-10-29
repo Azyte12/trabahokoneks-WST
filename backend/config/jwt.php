@@ -173,6 +173,7 @@ return [
 
     'persistent_claims' => [
         'ver',
+        'abilities',
     ],
 
     /*

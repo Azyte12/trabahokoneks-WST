@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Permissions\V1\Abilities;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Auth;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
+use PHPOpenSourceSaver\JWTAuth\Exceptions\JWTException;
 
 class User extends Authenticatable implements JWTSubject
 {
@@ -18,7 +21,27 @@ class User extends Authenticatable implements JWTSubject
 
     public function getJWTCustomClaims(): array
     {
-        return ['ver' => (int) $this->api_token_version];
+        return ['ver' => (int) $this->api_token_version, 'abilities' => Abilities::getAbilities($this)];
+    }
+
+    public function tokenCan(string $ability): bool
+    {
+        if (Auth::getDefaultDriver() !== 'api' || ! in_array($ability, Abilities::getAbilities($this), true)) {
+            return false;
+        }
+
+        try {
+            $payload = Auth::guard('api')->payload();
+            $abilities = $payload->get('abilities') ?? [];
+
+            return (string) $payload->get('sub') === (string) $this->getKey()
+                && $payload->get('ver') === (int) $this->api_token_version
+                && is_array($abilities) && array_is_list($abilities)
+                && count(array_filter($abilities, 'is_string')) === count($abilities)
+                && in_array($ability, $abilities, true);
+        } catch (JWTException) {
+            return false;
+        }
     }
 
     protected $primaryKey = 'user_id';

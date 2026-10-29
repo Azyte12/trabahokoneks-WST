@@ -7,6 +7,7 @@ use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use PHPOpenSourceSaver\JWTAuth\Exceptions\JWTException;
+use PHPOpenSourceSaver\JWTAuth\Manager;
 use Symfony\Component\HttpFoundation\Response;
 
 class AuthenticateVersionedApi
@@ -23,6 +24,9 @@ class AuthenticateVersionedApi
             abort_unless($request->bearerToken(), 401, 'A Bearer token is required.');
             $secret = config('jwt.secret');
             abort_unless(is_string($secret) && strlen($secret) >= 32, 503, 'API token authentication is not configured.');
+            // JWT builders retain claims and refresh mode when the application instance is reused.
+            app(Manager::class)->setRefreshFlow(false);
+            Auth::guard('api')->factory()->emptyClaims();
             try {
                 Auth::guard('api')->forgetUser()->setToken($request->bearerToken());
             } catch (JWTException) {

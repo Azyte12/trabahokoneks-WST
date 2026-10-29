@@ -64,6 +64,7 @@ async function checkJwt() {
     const login=await call('POST','/api/v1/auth/login',null,{email:'client@browser.example.test',password:${JSON.stringify(password)}});
     if(login.status!==200)return {login:login.status};
     const original=(await login.json()).data.access_token;
+    const tokenAbilities=token=>JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).abilities;
     const me=await call('GET','/api/v1/auth/me',original);
     const catalog=await call('GET','/api/v1/skill-categories',original);
     const category=(await catalog.json()).data?.[0];
@@ -97,6 +98,11 @@ async function checkJwt() {
     const duplicate=await call('POST','/api/v1/skill-categories',adminToken,payload);
     const hidden=await call('GET','/api/v1/skill-categories/'+createdCategory.category_id,original);
     const writePath='/api/v1/skill-categories/'+createdCategory.category_id;
+    const patchPayload={data:{attributes:{description:'Only this description changed'},meta:{reason:'Verify partial category update'}}};
+    const deniedPatch=await call('PATCH',writePath,original,patchPayload);
+    const patched=await call('PATCH',writePath,adminToken,patchPayload);
+    const patchedData=(await patched.json()).data;
+    const patch={denied:deniedPatch.status,status:patched.status,preserved:patchedData?.category_name===createdCategory.category_name&&patchedData?.is_active===false&&patchedData?.description==='Only this description changed'};
     const deniedReplace=await call('PUT',writePath,original,payload);
     const partial=await call('PUT',writePath,adminToken,{data:{type:'skill-categories',attributes:{is_active:false},meta:{reason:'Reject incomplete replacement'}}});
     const replacePayload={data:{type:'skill-categories',attributes:{category_name:'Browser API Replaced',description:null,is_active:false},meta:{reason:'Replace the isolated test category'}}};
@@ -118,19 +124,21 @@ async function checkJwt() {
     const refresh=await call('POST','/api/v1/auth/refresh',original);
     if(refresh.status!==200)return {login:login.status,refresh:refresh.status};
     const replacement=(await refresh.json()).data.access_token;
+    const abilities={client:JSON.stringify(tokenAbilities(original))==='[]',admin:JSON.stringify(tokenAbilities(adminToken))===JSON.stringify(['category:create','category:update','category:replace','category:delete']),refresh:JSON.stringify(tokenAbilities(replacement))===JSON.stringify(tokenAbilities(original))};
     const oldToken=await call('GET','/api/v1/auth/me',original);
     const refreshed=await call('GET','/api/v1/auth/me',replacement);
     const logout=await call('POST','/api/v1/auth/logout',replacement);
     const loggedOut=await call('GET','/api/v1/auth/me',replacement);
-    return {login:login.status,me:me.status,catalog:catalog.status,profiles,filters,writes,lifecycle,legacy:legacy.status,refresh:refresh.status,rotated:original!==replacement,oldToken:oldToken.status,refreshed:refreshed.status,logout:logout.status,loggedOut:loggedOut.status};
+    return {login:login.status,me:me.status,catalog:catalog.status,profiles,filters,writes,lifecycle,patch,abilities,legacy:legacy.status,refresh:refresh.status,rotated:original!==replacement,oldToken:oldToken.status,refreshed:refreshed.status,logout:logout.status,loggedOut:loggedOut.status};
   })()`, 60000);
-  const expected={login:200,me:200,catalog:200,profiles:{list:200,compact:true,detail:200,biography:true,publicUser:true,skills:true,privateDocuments:true,ownProfile:200,noClientWorker:true,invalidInclude:422},filters:{filtered:200,matchedWorker:true,nested:200,categoryScoped:true,invalidFilter:422},writes:{forbidden:403,created:201,location:true,inactive:true,saved:200,duplicate:422,hidden:404,logout:200},lifecycle:{deniedReplace:403,partial:422,replaced:200,replacement:true,repeatPut:200,idempotent:true,deniedDelete:403,deleted:200,missing:404,repeatDelete:404},legacy:401,refresh:200,rotated:true,oldToken:401,refreshed:200,logout:200,loggedOut:401};
+  const expected={login:200,me:200,catalog:200,profiles:{list:200,compact:true,detail:200,biography:true,publicUser:true,skills:true,privateDocuments:true,ownProfile:200,noClientWorker:true,invalidInclude:422},filters:{filtered:200,matchedWorker:true,nested:200,categoryScoped:true,invalidFilter:422},writes:{forbidden:403,created:201,location:true,inactive:true,saved:200,duplicate:422,hidden:404,logout:200},lifecycle:{deniedReplace:403,partial:422,replaced:200,replacement:true,repeatPut:200,idempotent:true,deniedDelete:403,deleted:200,missing:404,repeatDelete:404},patch:{denied:403,status:200,preserved:true},abilities:{client:true,admin:true,refresh:true},legacy:401,refresh:200,rotated:true,oldToken:401,refreshed:200,logout:200,loggedOut:401};
   if(JSON.stringify(result)!==JSON.stringify(expected))throw new Error('JWT request checks failed: '+JSON.stringify(result));
   pass('JWT login, catalog access, refresh rotation and persistent logout revocation without portal cookies');
   pass('Versioned worker summaries, detail fields, optional user and skills, and private relationship rejection');
   pass('Combined worker filters, nested category scope and invalid date rejection over HTTP');
   pass('Cookie-free Admin JWT category creation, client denial, duplicate validation and inactive category visibility');
   pass('Admin PUT replacement, repeat PUT, DELETE and repeat DELETE; client writes and incomplete PUT rejected');
+  pass('PATCH preserves omitted fields and signed token abilities reflect roles and survive refresh');
 }
 async function checkLayouts() {
   await navigate('/admin/dashboard');await text('Welcome, Browser Admin');
