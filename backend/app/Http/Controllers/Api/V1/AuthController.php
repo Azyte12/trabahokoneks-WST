@@ -2,18 +2,18 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\LoginUserRequest;
 use App\Http\Requests\Api\V1\RegisterUserRequest;
 use App\Http\Resources\V1\UserResource;
 use App\Traits\RegistersUsers;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use PHPOpenSourceSaver\JWTAuth\JWTGuard;
 
-class AuthController extends Controller
+class AuthController extends APIController
 {
     use RegistersUsers;
 
@@ -46,6 +46,11 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
+        $includes = $this->requestedIncludes($request, ['worker_profile']);
+        if (in_array('worker_profile', $includes, true)) {
+            $request->user()->load(['workerProfile' => fn (HasOne $profiles): HasOne => $profiles->withAggregate('user', 'full_name')]);
+        }
+
         return $this->ok('User retrieved.', (new UserResource($request->user()))->resolve($request))
             ->header('Cache-Control', 'no-store');
     }

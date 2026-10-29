@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\SkillCategory;
 use App\Models\User;
+use App\Models\WorkerProfile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -94,6 +95,32 @@ class JwtAuthenticationTest extends TestCase
         $this->api('GET', '/api/v1/auth/me', $token)->assertOk()->assertJsonPath('data.user_id', $worker->user_id);
         $this->api('GET', '/api/v1/skill-categories', $token)->assertOk()->assertJsonPath('data.0.category_id', $category->category_id);
         $this->assertDatabaseHas('worker_profiles', ['user_id' => $worker->user_id, 'verification_status' => 'Pending', 'is_available' => false]);
+    }
+
+    public function test_bearer_tokens_can_read_worker_profiles_and_request_only_their_own_profile_on_me(): void
+    {
+        $worker = User::factory()->create(['role' => 'worker', 'full_name' => 'Current Worker']);
+        $own = WorkerProfile::factory()->for($worker, 'user')->create(['bio' => 'My own service profile']);
+        $other = WorkerProfile::factory()->create(['bio' => 'Another workers profile']);
+        $token = $this->token($worker);
+
+        $this->api('GET', '/api/v1/worker-profiles?include=user,skills', $token)->assertOk()->assertJsonCount(2, 'data');
+        $this->api('GET', '/api/v1/worker-profiles/'.$other->worker_id.'?include=user', $token)->assertOk()
+            ->assertJsonMissingPath('data.user.email');
+        $this->api('GET', '/api/v1/auth/me?include=worker_profile&user_id='.$other->user_id, $token)->assertOk()
+            ->assertHeaderContains('Cache-Control', 'no-store')->assertJsonPath('data.worker_profile.worker_id', $own->worker_id)
+            ->assertJsonPath('data.worker_profile.full_name', 'Current Worker')->assertJsonPath('data.worker_profile.bio', 'My own service profile')
+            ->assertJsonMissingPath('data.worker_profile.user')->assertJsonMissingPath('data.worker_profile.documents');
+        $this->api('GET', '/api/v1/auth/me', $token)->assertOk()->assertJsonMissingPath('data.worker_profile');
+    }
+
+    public function test_me_includes_return_null_for_accounts_without_worker_profiles_and_reject_private_relationships(): void
+    {
+        $token = $this->token(User::factory()->create());
+
+        $this->api('GET', '/api/v1/auth/me?include=worker_profile', $token)->assertOk()->assertJsonPath('data.worker_profile', null);
+        $this->api('GET', '/api/v1/auth/me?include=documents', $token)->assertUnprocessable()->assertJsonValidationErrors('include');
+        $this->api('GET', '/api/v1/auth/me?include[]=worker_profile', $token)->assertUnprocessable()->assertJsonValidationErrors('include');
     }
 
     public function test_invalid_passwords_and_suspended_accounts_receive_401_without_tokens(): void

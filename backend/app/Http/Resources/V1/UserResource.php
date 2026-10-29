@@ -23,6 +23,7 @@ class UserResource extends JsonResource
             'contact_number' => $this->contact_number,
             'role' => $this->role,
             'account_status' => $this->account_status,
+            'worker_profile' => new WorkerProfileResource($this->whenLoaded('workerProfile')),
         ];
     }
 }

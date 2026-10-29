@@ -2,13 +2,12 @@
 
 namespace App\Http\Controllers\Api\V1;
 
-use App\Http\Controllers\Controller;
 use App\Http\Resources\V1\SkillCategoryResource;
 use App\Models\SkillCategory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
-class SkillCategoryController extends Controller
+class SkillCategoryController extends APIController
 {
     public function index(Request $request): JsonResponse
     {

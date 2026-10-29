@@ -16,7 +16,7 @@ class WorkerProfileResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $detail = $request->routeIs('api.v1.worker-profiles.show');
+        $detail = $request->routeIs('api.v1.worker-profiles.show', 'api.v1.auth.me');
 
         return [
             'worker_id' => (int) $this->worker_id,
@@ -37,6 +37,8 @@ class WorkerProfileResource extends JsonResource
                 'updated_at' => $this->updated_at,
             ]),
             'links' => ['self' => route('api.v1.worker-profiles.show', ['workerProfile' => $this->worker_id])],
+            'user' => new WorkerUserResource($this->whenLoaded('user')),
+            'skills' => SkillCategoryResource::collection($this->whenLoaded('skillCategories')),
         ];
     }
 }
