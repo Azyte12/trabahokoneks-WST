@@ -2,6 +2,7 @@
 
 namespace App\Traits;
 
+use App\Http\Responses\ApiErrorResponse;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -23,10 +24,17 @@ trait ApiResponses
         ], $statusCode);
     }
 
-    protected function error(string $message, int $statusCode): JsonResponse
+    /** @param string|list<array{status?: int, message: string, source?: string}> $errors */
+    protected function error(string|array $errors, ?int $statusCode = null): JsonResponse
     {
+        $statusCode ??= is_array($errors) ? ($errors[0]['status'] ?? 500) : 400;
+        $statusCode = $statusCode >= 400 && $statusCode <= 599 ? $statusCode : 500;
+        if (request()->is('api/v1', 'api/v1/*') || is_array($errors)) {
+            return ApiErrorResponse::make($errors, $statusCode);
+        }
+
         return response()->json([
-            'message' => $message,
+            'message' => $errors,
             'status' => $statusCode,
         ], $statusCode);
     }

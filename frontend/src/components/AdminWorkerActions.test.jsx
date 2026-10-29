@@ -9,6 +9,16 @@ import api from '../api/axios';
 jest.mock('../api/axios', () => ({ get: jest.fn(), patch: jest.fn(), post: jest.fn(), put: jest.fn() }));
 beforeEach(() => { jest.clearAllMocks(); api.get.mockResolvedValue({data:{data:[]}}); });
 
+test.each([
+  [[{status:422,message:'Choose a valid filter.',source:'status'}]],
+  [{status:['Choose a valid filter.']}],
+])('Admin displays readable validation errors from the API', async errors => {
+  api.get.mockRejectedValue({response:{data:{errors}}});
+  render(<AdminManagementPanel section="Rates & categories" />);
+  expect(await screen.findByText('Choose a valid filter.')).toBeInTheDocument();
+  expect(screen.queryByText('[object Object]')).not.toBeInTheDocument();
+});
+
 test('Admin changes account status with a required reason', async () => {
   api.get.mockResolvedValue({data:{data:[{user_id:8,full_name:'Test Worker',email:'worker@example.test',contact_number:'09123456789',role:'worker',account_status:'active'}]}});
   api.patch.mockResolvedValue({data:{message:'Account status saved.'}});

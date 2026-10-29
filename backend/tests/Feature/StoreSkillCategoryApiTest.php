@@ -139,11 +139,11 @@ class StoreSkillCategoryApiTest extends TestCase
         $token = $this->token(User::factory()->create(['role' => 'admin']));
 
         $this->api('POST', '/api/v1/skill-categories', $token)->assertUnprocessable()
-            ->assertJsonValidationErrors(['data.type', 'data.attributes.category_name', 'data.attributes.is_active', 'data.meta.reason']);
+            ->assertApiValidationErrors(['data.type', 'data.attributes.category_name', 'data.attributes.is_active', 'data.meta.reason']);
         $payload = $this->payload();
         $payload['data']['attributes']['is_active'] = 'maybe';
         $this->api('POST', '/api/v1/skill-categories', $token, $payload)->assertUnprocessable()
-            ->assertJsonPath('errors', ['data.attributes.is_active' => ['Choose true or false for the category status.']]);
+            ->assertJsonPath('errors', [['status' => 422, 'message' => 'Choose true or false for the category status.', 'source' => 'data.attributes.is_active']]);
 
         $this->assertDatabaseCount('skill_categories', 0);
         $this->assertDatabaseCount('audit_logs', 0);
@@ -154,7 +154,7 @@ class StoreSkillCategoryApiTest extends TestCase
         $token = $this->token(User::factory()->create(['role' => 'admin']));
         $category = SkillCategory::factory()->create(['category_name' => 'Gardening', 'description' => 'Original service']);
 
-        $this->api('POST', '/api/v1/skill-categories', $token, $this->payload())->assertUnprocessable()->assertJsonValidationErrors('data.attributes.category_name');
+        $this->api('POST', '/api/v1/skill-categories', $token, $this->payload())->assertUnprocessable()->assertApiValidationErrors('data.attributes.category_name');
 
         $this->assertDatabaseCount('skill_categories', 1);
         $this->assertDatabaseHas('skill_categories', ['category_id' => $category->category_id, 'description' => 'Original service']);
@@ -168,7 +168,7 @@ class StoreSkillCategoryApiTest extends TestCase
         $payload = $this->payload();
         data_set($payload, $field, $value);
 
-        $this->api('POST', '/api/v1/skill-categories', $token, $payload)->assertUnprocessable()->assertJsonValidationErrors($field);
+        $this->api('POST', '/api/v1/skill-categories', $token, $payload)->assertUnprocessable()->assertApiValidationErrors($field);
 
         $this->assertDatabaseCount('skill_categories', 0);
         $this->assertDatabaseCount('audit_logs', 0);

@@ -58,7 +58,7 @@ class LeastPrivilegeTest extends TestCase
         Auth::setDefaultDriver('web');
         $body = ['data' => ['attributes' => ['category_id' => $category->category_id], 'relationships' => ['worker' => ['data' => ['id' => $other->worker_id]]]]];
 
-        $this->withToken($token)->postJson('/api/v1/worker-skills', $body)->assertUnprocessable()->assertJsonValidationErrors('data.relationships.worker.data.id');
+        $this->withToken($token)->postJson('/api/v1/worker-skills', $body)->assertUnprocessable()->assertApiValidationErrors('data.relationships.worker.data.id');
 
         $this->assertDatabaseCount('worker_skills', 0);
         data_set($body, 'data.relationships.worker.data.id', $worker->worker_id);

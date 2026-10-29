@@ -71,7 +71,7 @@ class WorkerSkillPermissionsTest extends TestCase
         $token = $this->token($worker->user);
 
         $this->api('POST', '/api/v1/worker-skills', $token, $this->payload($other->worker_id, $category->category_id))
-            ->assertUnprocessable()->assertJsonValidationErrors('data.relationships.worker.data.id');
+            ->assertUnprocessable()->assertApiValidationErrors('data.relationships.worker.data.id');
         $this->api('PATCH', '/api/v1/worker-skills/'.$skill->worker_skill_id, $token, ['data' => ['attributes' => ['years_experience' => 9]]])->assertForbidden();
         $this->api('GET', '/api/v1/worker-skills/'.$skill->worker_skill_id, $token)->assertForbidden();
         $this->assertDatabaseHas('worker_skills', ['worker_skill_id' => $skill->worker_skill_id, 'years_experience' => 3]);
@@ -85,10 +85,10 @@ class WorkerSkillPermissionsTest extends TestCase
 
         $this->api('PATCH', '/api/v1/worker-skills/'.$skill->worker_skill_id, $token,
             ['data' => ['attributes' => ['years_experience' => 2], 'relationships' => ['worker' => ['data' => ['id' => 999999]]]]])
-            ->assertUnprocessable()->assertJsonValidationErrors('data.relationships');
+            ->assertUnprocessable()->assertApiValidationErrors('data.relationships');
         $this->api('PATCH', '/api/v1/worker-skills/'.$skill->worker_skill_id, $token,
             ['data' => ['attributes' => ['verification_status' => 'Verified', 'is_available' => true]]])
-            ->assertUnprocessable()->assertJsonValidationErrors('data.attributes');
+            ->assertUnprocessable()->assertApiValidationErrors('data.attributes');
         $this->assertDatabaseHas('worker_skills', ['worker_skill_id' => $skill->worker_skill_id, 'worker_id' => $skill->worker_id]);
     }
 
@@ -99,7 +99,7 @@ class WorkerSkillPermissionsTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $token = $this->token($admin);
         $payload = $this->payload($worker->worker_id, $category->category_id);
-        $this->api('POST', '/api/v1/worker-skills', $token, $payload)->assertUnprocessable()->assertJsonValidationErrors('data.meta.reason');
+        $this->api('POST', '/api/v1/worker-skills', $token, $payload)->assertUnprocessable()->assertApiValidationErrors('data.meta.reason');
         $payload['data']['meta']['reason'] = 'Correct the service listing';
 
         $response = $this->api('POST', '/api/v1/worker-skills', $token, $payload)->assertCreated();
@@ -158,7 +158,7 @@ class WorkerSkillPermissionsTest extends TestCase
         $payload = $this->payload($worker->worker_id, $category->category_id);
         data_set($payload, $path, $value);
 
-        $this->api('POST', '/api/v1/worker-skills', $token, $payload)->assertUnprocessable()->assertJsonValidationErrors($path);
+        $this->api('POST', '/api/v1/worker-skills', $token, $payload)->assertUnprocessable()->assertApiValidationErrors($path);
 
         $this->assertDatabaseCount('worker_skills', 0);
     }

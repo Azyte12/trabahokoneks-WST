@@ -82,7 +82,7 @@ class UpdateSkillCategoryApiTest extends TestCase
         $payload['data']['type'] = 'skill-categories';
         $path = '/api/v1/skill-categories/'.$category->category_id;
 
-        $this->api('PUT', $path, $token, $payload)->assertUnprocessable()->assertJsonValidationErrors(['data.attributes.category_name', 'data.attributes.description']);
+        $this->api('PUT', $path, $token, $payload)->assertUnprocessable()->assertApiValidationErrors(['data.attributes.category_name', 'data.attributes.description']);
         $this->api('PATCH', $path, $token, $payload)->assertOk()->assertJsonPath('data.is_active', false);
 
         $this->assertDatabaseCount('audit_logs', 1);
@@ -95,7 +95,7 @@ class UpdateSkillCategoryApiTest extends TestCase
         $token = $this->token(User::factory()->create(['role' => 'admin']));
         $path = '/api/v1/skill-categories/'.$category->category_id;
 
-        $this->api('PATCH', $path, $token, $this->payload(['category_name' => 'Plumbing']))->assertUnprocessable()->assertJsonValidationErrors('data.attributes.category_name');
+        $this->api('PATCH', $path, $token, $this->payload(['category_name' => 'Plumbing']))->assertUnprocessable()->assertApiValidationErrors('data.attributes.category_name');
         $this->api('PATCH', $path, $token, $this->payload(['category_name' => 'Gardening']))->assertOk();
 
         $this->assertDatabaseHas('skill_categories', ['category_id' => $category->category_id, 'category_name' => 'Gardening']);
@@ -138,7 +138,7 @@ class UpdateSkillCategoryApiTest extends TestCase
         $category = SkillCategory::factory()->create(['category_name' => 'Gardening']);
         $token = $this->token(User::factory()->create(['role' => 'admin']));
 
-        $this->api('PATCH', '/api/v1/skill-categories/'.$category->category_id, $token, $this->payload($attributes))->assertUnprocessable()->assertJsonValidationErrors($field);
+        $this->api('PATCH', '/api/v1/skill-categories/'.$category->category_id, $token, $this->payload($attributes))->assertUnprocessable()->assertApiValidationErrors($field);
 
         $this->assertDatabaseHas('skill_categories', ['category_id' => $category->category_id, 'category_name' => 'Gardening']);
         $this->assertDatabaseCount('audit_logs', 0);
@@ -150,7 +150,7 @@ class UpdateSkillCategoryApiTest extends TestCase
         $token = $this->token(User::factory()->create(['role' => 'admin']));
 
         $this->api('PATCH', '/api/v1/skill-categories/'.$category->category_id, $token, ['data' => ['attributes' => ['is_active' => false]]])
-            ->assertUnprocessable()->assertJsonValidationErrors('data.meta.reason');
+            ->assertUnprocessable()->assertApiValidationErrors('data.meta.reason');
         $this->api('PATCH', '/api/v1/skill-categories/999999', $token, $this->payload(['is_active' => false]))->assertNotFound();
 
         $this->assertModelExists($category);

@@ -115,9 +115,9 @@ class CategoryWorkersApiTest extends TestCase
         $category = SkillCategory::factory()->create();
         $path = '/api/v1/skill-categories/'.$category->category_id.'/worker-profiles';
 
-        $this->actingAs($client)->getJson($path.'?createdAt=2026-10-31,2026-10-01')->assertUnprocessable()->assertJsonValidationErrors('createdAt')
-            ->assertJsonPath('errors.createdAt.0', 'The createdAt filter must be a date or an ordered date range in YYYY-MM-DD format.');
-        $this->getJson($path.'?include=documents')->assertUnprocessable()->assertJsonValidationErrors('include');
+        $this->actingAs($client)->getJson($path.'?createdAt=2026-10-31,2026-10-01')->assertUnprocessable()->assertApiValidationErrors('createdAt')
+            ->assertJsonPath('errors.0.message', 'The createdAt filter must be a date or an ordered date range in YYYY-MM-DD format.');
+        $this->getJson($path.'?include=documents')->assertUnprocessable()->assertApiValidationErrors('include');
     }
 
     public function test_nested_lists_are_read_only_and_cannot_attach_workers_or_verify_them(): void

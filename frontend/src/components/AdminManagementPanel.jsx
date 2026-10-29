@@ -3,7 +3,11 @@ import api from '../api/axios';
 import PortalModal from './PortalModal';
 import {StatusBadge} from './AdminVerificationPanel';
 
-const errorText = e => e.response?.data?.errors ? Object.values(e.response.data.errors).flat().join(' ') : e.response?.data?.message || e.message;
+const errorText = e => {
+  const errors = e.response?.data?.errors;
+  if (Array.isArray(errors)) return errors.map(error => error.message).filter(Boolean).join(' ') || e.response?.data?.message || e.message;
+  return errors ? Object.values(errors).flat().join(' ') : e.response?.data?.message || e.message;
+};
 const emptyCategory = { category_name: '', description: '', is_active: true, reason: '' };
 function AccountRow({ row, onSave, busy }) {
   const [status, setStatus] = useState(row.account_status), [reason, setReason] = useState('');

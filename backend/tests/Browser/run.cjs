@@ -149,6 +149,20 @@ async function checkJwt() {
   pass('Admin PUT replacement, repeat PUT, DELETE and repeat DELETE; client writes and incomplete PUT rejected');
   pass('PATCH preserves omitted fields and signed token abilities reflect roles and survive refresh');
 }
+async function checkApiErrors() {
+  const result=await evaluate(`(async()=>{
+    const checks=[['POST','/api/v1/auth/login',422,{}],['GET','/api/v1/auth/me',401],['GET','/api/v1/no-such-route',404],['POST','/api/v1/worker-profiles',405,{}]];
+    const results=[];
+    for(const [method,path,status,body] of checks){
+      const response=await fetch('http://localhost:8000'+path,{method,credentials:'omit',headers:{Accept:'application/json','Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
+      const data=await response.json();
+      results.push(response.status===status&&data.status===status&&Array.isArray(data.errors)&&data.errors.length>0&&data.errors.every(error=>error.status===status&&typeof error.message==='string'&&typeof error.source==='string')&&!('trace' in data));
+    }
+    return results;
+  })()`,30000);
+  if(result.length!==4||result.some(value=>!value))throw new Error('Versioned API error contract failed: '+JSON.stringify(result));
+  pass('Consistent 401, 404, 405 and field validation errors over HTTP');
+}
 async function checkManagedResources() {
   const result = await evaluate(`(async()=>{
     const call=(method,path,token,body)=>fetch('http://localhost:8000'+path,{method,credentials:'omit',cache:'no-store',headers:{Accept:'application/json','Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});
@@ -229,6 +243,7 @@ async function checkLayouts() {
     await command('Emulation.setDeviceMetricsOverride', {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
     await command('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:8000/*' }] });
     await checkJwt();
+    await checkApiErrors();
     if(process.argv.includes('--resources-only')){await checkManagedResources();console.log('Managed resource browser acceptance passed.');return;}
     if(process.argv.includes('--jwt-only')){console.log('JWT browser acceptance passed.');return;}
     if(process.argv.includes('--layout-only')){await login('admin');await checkLayouts();console.log('Layout checks passed. Screenshot: '+path.join(temp,'admin-dashboard.png'));return;}

@@ -85,7 +85,7 @@ class UserManagementApiTest extends TestCase
         $response->assertJsonPath('total', 11)->assertJsonCount(10, 'data')->assertJsonPath('data.0.full_name', 'Client 11');
         $this->assertSame(['user_id', 'full_name', 'email', 'contact_number', 'role', 'account_status'], array_keys($response->json('data.0')));
         $this->api('GET', $response->json('next_page_url'), $token)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.full_name', 'Client 01');
-        $this->api('GET', '/api/v1/users?role[]=client', $token)->assertUnprocessable()->assertJsonValidationErrors('role');
+        $this->api('GET', '/api/v1/users?role[]=client', $token)->assertUnprocessable()->assertApiValidationErrors('role');
     }
 
     public function test_admin_user_details_can_include_a_worker_profile_without_documents_or_hashes(): void
@@ -186,9 +186,9 @@ class UserManagementApiTest extends TestCase
                 $this->api($method, '/api/v1/users/'.$protected->user_id, $token, $this->payload())->assertForbidden();
             }
         }
-        $this->api('POST', '/api/v1/users', $token, $this->payload(['role' => 'admin']))->assertUnprocessable()->assertJsonValidationErrors('data.attributes.role');
+        $this->api('POST', '/api/v1/users', $token, $this->payload(['role' => 'admin']))->assertUnprocessable()->assertApiValidationErrors('data.attributes.role');
         $this->api('PATCH', '/api/v1/users/'.$client->user_id, $token, ['data' => ['attributes' => ['role' => 'worker'], 'meta' => ['reason' => 'Role transfer is unsupported']]])
-            ->assertUnprocessable()->assertJsonValidationErrors('data.attributes.role');
+            ->assertUnprocessable()->assertApiValidationErrors('data.attributes.role');
         $this->assertDatabaseHas('users', ['user_id' => $client->user_id, 'role' => 'client']);
         $this->assertDatabaseCount('audit_logs', 0);
     }
@@ -264,7 +264,7 @@ class UserManagementApiTest extends TestCase
         data_set($payload, $field, $value);
 
         $error = $field === 'data.attributes.password_confirmation' ? 'data.attributes.password' : $field;
-        $this->api('POST', '/api/v1/users', $token, $payload)->assertUnprocessable()->assertJsonValidationErrors($error);
+        $this->api('POST', '/api/v1/users', $token, $payload)->assertUnprocessable()->assertApiValidationErrors($error);
 
         $this->assertDatabaseCount('users', 1);
         $this->assertDatabaseCount('audit_logs', 0);
@@ -274,12 +274,12 @@ class UserManagementApiTest extends TestCase
     {
         $target = User::factory()->create();
         $token = $this->token(User::factory()->create(['role' => 'admin']));
-        $this->api('POST', '/api/v1/users', $token, $this->payload(['email' => $target->email]))->assertUnprocessable()->assertJsonValidationErrors('data.attributes.email');
+        $this->api('POST', '/api/v1/users', $token, $this->payload(['email' => $target->email]))->assertUnprocessable()->assertApiValidationErrors('data.attributes.email');
         $path = '/api/v1/users/'.$target->user_id;
         $this->api('PATCH', $path, $token, ['data' => ['attributes' => ['api_token_version' => 999], 'meta' => ['reason' => 'Cannot forge token versions']]])
-            ->assertUnprocessable()->assertJsonValidationErrors('data.attributes');
+            ->assertUnprocessable()->assertApiValidationErrors('data.attributes');
         $this->api('PATCH', $path, $token, ['data' => ['attributes' => ['password_confirmation' => 'TestingPassword123'], 'meta' => ['reason' => 'No actual editable field']]])
-            ->assertUnprocessable()->assertJsonValidationErrors('data.attributes');
+            ->assertUnprocessable()->assertApiValidationErrors('data.attributes');
         $this->assertDatabaseCount('audit_logs', 0);
     }
 

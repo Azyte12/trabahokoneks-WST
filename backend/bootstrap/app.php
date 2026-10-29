@@ -1,12 +1,14 @@
 
 <?php
 
+use App\Exceptions\ApiExceptionRenderer;
 use App\Http\Middleware\AuthenticateVersionedApi;
 use App\Http\Middleware\EnsureAccountActive;
 use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -41,6 +43,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->render(function (Throwable $exception, Request $request): ?JsonResponse {
+            return $request->is('api/v1', 'api/v1/*') ? app(ApiExceptionRenderer::class)->render($exception) : null;
+        });
 
         // Always return JSON for API routes
         $exceptions->shouldRenderJsonWhen(

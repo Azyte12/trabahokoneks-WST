@@ -99,8 +99,8 @@ class OptionalApiIncludesTest extends TestCase
         $client = User::factory()->create();
         $profile = WorkerProfile::factory()->create();
 
-        $this->actingAs($client)->getJson('/api/v1/worker-profiles?'.$query)->assertUnprocessable()->assertJsonValidationErrors('include');
-        $this->getJson('/api/v1/worker-profiles/'.$profile->worker_id.'?'.$query)->assertUnprocessable()->assertJsonValidationErrors('include');
+        $this->actingAs($client)->getJson('/api/v1/worker-profiles?'.$query)->assertUnprocessable()->assertApiValidationErrors('include');
+        $this->getJson('/api/v1/worker-profiles/'.$profile->worker_id.'?'.$query)->assertUnprocessable()->assertApiValidationErrors('include');
 
         $this->assertDatabaseCount('worker_profiles', 1);
     }

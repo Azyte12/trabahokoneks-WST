@@ -66,7 +66,7 @@ class JwtAuthenticationTest extends TestCase
         $payload = ['full_name' => 'Invalid Account', 'email' => 'invalid@example.test', 'contact_number' => '09123456789',
             'role' => 'admin', 'password' => 'TestingPassword123', 'password_confirmation' => 'DifferentPassword123'];
 
-        $this->api('POST', '/api/v1/auth/register', data: $payload)->assertUnprocessable()->assertJsonValidationErrors(['role', 'password']);
+        $this->api('POST', '/api/v1/auth/register', data: $payload)->assertUnprocessable()->assertApiValidationErrors(['role', 'password']);
 
         $this->assertDatabaseCount('users', 0);
         $this->assertDatabaseCount('worker_profiles', 0);
@@ -79,7 +79,7 @@ class JwtAuthenticationTest extends TestCase
 
         $this->api('POST', '/api/v1/auth/register', data: ['full_name' => 'Duplicate Account', 'email' => $user->email,
             'contact_number' => '09123456789', 'role' => 'client', 'password' => 'TestingPassword123', 'password_confirmation' => 'TestingPassword123'])
-            ->assertUnprocessable()->assertJsonValidationErrors('email');
+            ->assertUnprocessable()->assertApiValidationErrors('email');
 
         $this->assertDatabaseCount('users', 1);
         $this->assertDatabaseCount('client_profiles', 0);
@@ -134,8 +134,8 @@ class JwtAuthenticationTest extends TestCase
         $token = $this->token(User::factory()->create());
 
         $this->api('GET', '/api/v1/auth/me?include=worker_profile', $token)->assertOk()->assertJsonPath('data.worker_profile', null);
-        $this->api('GET', '/api/v1/auth/me?include=documents', $token)->assertUnprocessable()->assertJsonValidationErrors('include');
-        $this->api('GET', '/api/v1/auth/me?include[]=worker_profile', $token)->assertUnprocessable()->assertJsonValidationErrors('include');
+        $this->api('GET', '/api/v1/auth/me?include=documents', $token)->assertUnprocessable()->assertApiValidationErrors('include');
+        $this->api('GET', '/api/v1/auth/me?include[]=worker_profile', $token)->assertUnprocessable()->assertApiValidationErrors('include');
     }
 
     public function test_invalid_passwords_and_suspended_accounts_receive_401_without_tokens(): void

@@ -80,9 +80,9 @@ class NestedWorkerSkillsTest extends TestCase
         $token = $this->token($owner->user);
         $payload = ['data' => ['attributes' => ['category_id' => $category->category_id]]];
 
-        $this->api('POST', '/api/v1/worker-profiles/'.$other->worker_id.'/skills', $token, $payload)->assertUnprocessable()->assertJsonValidationErrors('worker');
+        $this->api('POST', '/api/v1/worker-profiles/'.$other->worker_id.'/skills', $token, $payload)->assertUnprocessable()->assertApiValidationErrors('worker');
         $payload['data']['relationships']['worker']['data']['id'] = $other->worker_id;
-        $this->api('POST', '/api/v1/worker-profiles/'.$owner->worker_id.'/skills', $token, $payload)->assertUnprocessable()->assertJsonValidationErrors('data.relationships');
+        $this->api('POST', '/api/v1/worker-profiles/'.$owner->worker_id.'/skills', $token, $payload)->assertUnprocessable()->assertApiValidationErrors('data.relationships');
         $this->assertDatabaseCount('worker_skills', 0);
     }
 
@@ -102,7 +102,7 @@ class NestedWorkerSkillsTest extends TestCase
         $this->api('GET', $response->json('next_page_url'), $token)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.years_experience', 1);
         $categoryId = $response->json('data.0.category_id');
         $this->api('GET', $path.'?category_id='.$categoryId, $token)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.category_id', $categoryId);
-        $this->api('GET', $path.'?category_id[]=1', $token)->assertUnprocessable()->assertJsonValidationErrors('category_id');
+        $this->api('GET', $path.'?category_id[]=1', $token)->assertUnprocessable()->assertApiValidationErrors('category_id');
     }
 
     public function test_put_is_admin_only_and_requires_all_fields_while_patch_is_partial(): void
@@ -116,7 +116,7 @@ class NestedWorkerSkillsTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $adminToken = $this->token($admin);
         $this->api('PUT', $path, $adminToken, ['data' => ['attributes' => ['category_id' => $skill->category_id], 'meta' => ['reason' => 'Incomplete replacement']]])
-            ->assertUnprocessable()->assertJsonValidationErrors('data.attributes.years_experience');
+            ->assertUnprocessable()->assertApiValidationErrors('data.attributes.years_experience');
         $this->api('PUT', $path, $adminToken, $body)->assertOk()->assertJsonPath('data.years_experience', 5);
         $this->api('PUT', $path, $adminToken, $body)->assertOk();
         $this->assertDatabaseHas('audit_logs', ['admin_id' => $admin->user_id, 'target_id' => $skill->worker_skill_id]);

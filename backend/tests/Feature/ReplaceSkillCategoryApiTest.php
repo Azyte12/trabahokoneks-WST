@@ -95,7 +95,7 @@ class ReplaceSkillCategoryApiTest extends TestCase
         $payload = ['data' => ['type' => 'skill-categories', 'attributes' => ['is_active' => false], 'meta' => ['reason' => 'Incomplete replacement']]];
 
         $this->api('PUT', '/api/v1/skill-categories/'.$category->category_id, $token, $payload)->assertUnprocessable()
-            ->assertJsonValidationErrors(['data.attributes.category_name', 'data.attributes.description']);
+            ->assertApiValidationErrors(['data.attributes.category_name', 'data.attributes.description']);
 
         $this->assertDatabaseHas('skill_categories', ['category_id' => $category->category_id, 'category_name' => 'Original', 'description' => 'Keep this', 'is_active' => true]);
         $this->assertDatabaseCount('audit_logs', 0);
@@ -112,7 +112,7 @@ class ReplaceSkillCategoryApiTest extends TestCase
         $payload['data']['attributes']['category_name'] = $other->category_name;
         $payload['data']['attributes']['category_id'] = $other->category_id;
 
-        $this->api('PUT', $path, $token, $payload)->assertUnprocessable()->assertJsonValidationErrors('data.attributes.category_name');
+        $this->api('PUT', $path, $token, $payload)->assertUnprocessable()->assertApiValidationErrors('data.attributes.category_name');
 
         $this->assertDatabaseHas('skill_categories', ['category_id' => $category->category_id, 'category_name' => 'Garden care']);
         $this->assertModelExists($other);
@@ -156,7 +156,7 @@ class ReplaceSkillCategoryApiTest extends TestCase
         $payload = $this->payload();
         data_set($payload, $field, $value);
 
-        $this->api('PUT', '/api/v1/skill-categories/'.$category->category_id, $token, $payload)->assertUnprocessable()->assertJsonValidationErrors($field);
+        $this->api('PUT', '/api/v1/skill-categories/'.$category->category_id, $token, $payload)->assertUnprocessable()->assertApiValidationErrors($field);
 
         $this->assertDatabaseHas('skill_categories', ['category_id' => $category->category_id, 'category_name' => 'Original']);
         $this->assertDatabaseCount('audit_logs', 0);

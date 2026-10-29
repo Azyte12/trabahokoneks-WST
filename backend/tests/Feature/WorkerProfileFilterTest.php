@@ -117,7 +117,7 @@ class WorkerProfileFilterTest extends TestCase
     {
         $client = User::factory()->create();
 
-        $this->actingAs($client)->getJson('/api/v1/worker-profiles?'.$query)->assertUnprocessable()->assertJsonValidationErrors($field);
+        $this->actingAs($client)->getJson('/api/v1/worker-profiles?'.$query)->assertUnprocessable()->assertApiValidationErrors($field);
 
         $this->assertDatabaseCount('worker_profiles', 0);
     }
