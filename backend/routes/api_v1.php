@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\CategoryWorkersController;
 use App\Http\Controllers\Api\V1\SkillCategoryController;
 use App\Http\Controllers\Api\V1\WorkerProfileController;
 use Illuminate\Support\Facades\Route;
@@ -21,4 +22,6 @@ Route::middleware(['auth.v1', 'active'])->group(function (): void {
         ->only(['index', 'show'])->parameters(['skill-categories' => 'skillCategory']);
     Route::apiResource('worker-profiles', WorkerProfileController::class)
         ->only(['index', 'show'])->parameters(['worker-profiles' => 'workerProfile']);
+    Route::apiResource('skill-categories.worker-profiles', CategoryWorkersController::class)
+        ->only(['index'])->parameters(['skill-categories' => 'skillCategory']);
 });

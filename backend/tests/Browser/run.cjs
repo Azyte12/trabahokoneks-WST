@@ -65,6 +65,8 @@ async function checkJwt() {
     const original=(await login.json()).data.access_token;
     const me=await call('GET','/api/v1/auth/me',original);
     const catalog=await call('GET','/api/v1/skill-categories',original);
+    const category=(await catalog.json()).data?.[0];
+    if(!category)return {catalog:catalog.status,category:false};
     const workers=await call('GET','/api/v1/worker-profiles',original);
     const summary=(await workers.json()).data?.[0];
     if(!summary)return {workerProfiles:workers.status,summary:false};
@@ -73,6 +75,12 @@ async function checkJwt() {
     const ownProfile=await call('GET','/api/v1/auth/me?include=worker_profile',original);
     const own=(await ownProfile.json()).data;
     const invalidInclude=await call('GET','/api/v1/worker-profiles?include=documents',original);
+    const filtered=await call('GET','/api/v1/worker-profiles?name=Browser*&verification_status=Pending&is_available=0&include=user',original);
+    const filteredData=(await filtered.json()).data;
+    const nested=await call('GET','/api/v1/skill-categories/'+category.category_id+'/worker-profiles?name=Browser*&verification_status=Pending&include=user,skills',original);
+    const nestedData=(await nested.json()).data;
+    const invalidFilter=await call('GET','/api/v1/worker-profiles?createdAt=2026-02-30',original);
+    const filters={filtered:filtered.status,matchedWorker:filteredData.length===1&&filteredData[0].user.full_name==='Browser Worker',nested:nested.status,categoryScoped:nestedData.length===0,invalidFilter:invalidFilter.status};
     const profiles={list:workers.status,compact:!('bio' in summary)&&!('user' in summary)&&!('skills' in summary),detail:details.status,
       biography:'bio' in detail,publicUser:JSON.stringify(Object.keys(detail.user).sort())===JSON.stringify(['full_name','user_id']),
       skills:Array.isArray(detail.skills),privateDocuments:!('documents' in detail),ownProfile:ownProfile.status,noClientWorker:own.worker_profile===null,invalidInclude:invalidInclude.status};
@@ -84,12 +92,13 @@ async function checkJwt() {
     const refreshed=await call('GET','/api/v1/auth/me',replacement);
     const logout=await call('POST','/api/v1/auth/logout',replacement);
     const loggedOut=await call('GET','/api/v1/auth/me',replacement);
-    return {login:login.status,me:me.status,catalog:catalog.status,profiles,legacy:legacy.status,refresh:refresh.status,rotated:original!==replacement,oldToken:oldToken.status,refreshed:refreshed.status,logout:logout.status,loggedOut:loggedOut.status};
+    return {login:login.status,me:me.status,catalog:catalog.status,profiles,filters,legacy:legacy.status,refresh:refresh.status,rotated:original!==replacement,oldToken:oldToken.status,refreshed:refreshed.status,logout:logout.status,loggedOut:loggedOut.status};
   })()`);
-  const expected={login:200,me:200,catalog:200,profiles:{list:200,compact:true,detail:200,biography:true,publicUser:true,skills:true,privateDocuments:true,ownProfile:200,noClientWorker:true,invalidInclude:422},legacy:401,refresh:200,rotated:true,oldToken:401,refreshed:200,logout:200,loggedOut:401};
+  const expected={login:200,me:200,catalog:200,profiles:{list:200,compact:true,detail:200,biography:true,publicUser:true,skills:true,privateDocuments:true,ownProfile:200,noClientWorker:true,invalidInclude:422},filters:{filtered:200,matchedWorker:true,nested:200,categoryScoped:true,invalidFilter:422},legacy:401,refresh:200,rotated:true,oldToken:401,refreshed:200,logout:200,loggedOut:401};
   if(JSON.stringify(result)!==JSON.stringify(expected))throw new Error('JWT request checks failed: '+JSON.stringify(result));
   pass('JWT login, catalog access, refresh rotation and persistent logout revocation without portal cookies');
   pass('Versioned worker summaries, detail fields, optional user and skills, and private relationship rejection');
+  pass('Combined worker filters, nested category scope and invalid date rejection over HTTP');
 }
 async function checkLayouts() {
   await navigate('/admin/dashboard');await text('Welcome, Browser Admin');

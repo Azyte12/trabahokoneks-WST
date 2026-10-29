@@ -114,6 +114,21 @@ class JwtAuthenticationTest extends TestCase
         $this->api('GET', '/api/v1/auth/me', $token)->assertOk()->assertJsonMissingPath('data.worker_profile');
     }
 
+    public function test_bearer_tokens_can_filter_the_directory_and_category_workers_without_bypassing_the_parent(): void
+    {
+        $category = SkillCategory::factory()->create();
+        $match = WorkerProfile::factory()->create(['verification_status' => 'Verified', 'is_available' => false]);
+        $category->workers()->attach($match);
+        WorkerProfile::factory()->create(['verification_status' => 'Verified', 'is_available' => false]);
+        $token = $this->token(User::factory()->create());
+
+        $this->api('GET', '/api/v1/worker-profiles?verification_status=Verified&is_available=0&include=user', $token)
+            ->assertOk()->assertJsonCount(2, 'data');
+        $this->api('GET', '/api/v1/skill-categories/'.$category->category_id.'/worker-profiles?verification_status=Verified&is_available=0&include=user,skills', $token)
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.worker_id', $match->worker_id)->assertJsonPath('data.0.skills.0.category_id', $category->category_id)
+            ->assertJsonMissingPath('data.0.user.email');
+    }
+
     public function test_me_includes_return_null_for_accounts_without_worker_profiles_and_reject_private_relationships(): void
     {
         $token = $this->token(User::factory()->create());
