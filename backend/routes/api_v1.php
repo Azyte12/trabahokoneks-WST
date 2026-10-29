@@ -20,13 +20,13 @@ Route::prefix('auth')->name('auth.')->withoutMiddleware(EnsureFrontendRequestsAr
 Route::middleware(['auth.v1', 'active'])->group(function (): void {
     Route::apiResource('skill-categories', SkillCategoryController::class)
         ->only(['index', 'show', 'store', 'destroy'])->parameters(['skill-categories' => 'skillCategory'])
-        ->middlewareFor(['store', 'destroy'], ['auth.v1:token', 'role:admin'])
+        ->middlewareFor(['store', 'destroy'], ['auth.v1:token'])
         ->withoutMiddlewareFor(['store', 'destroy'], EnsureFrontendRequestsAreStateful::class);
     Route::put('skill-categories/{skillCategory}', [SkillCategoryController::class, 'replace'])
-        ->name('skill-categories.replace')->middleware(['auth.v1:token', 'role:admin'])
+        ->name('skill-categories.replace')->middleware(['auth.v1:token'])
         ->withoutMiddleware(EnsureFrontendRequestsAreStateful::class);
     Route::patch('skill-categories/{skillCategory}', [SkillCategoryController::class, 'update'])
-        ->name('skill-categories.update')->middleware(['auth.v1:token', 'role:admin'])
+        ->name('skill-categories.update')->middleware(['auth.v1:token'])
         ->withoutMiddleware(EnsureFrontendRequestsAreStateful::class);
     Route::apiResource('worker-profiles', WorkerProfileController::class)
         ->only(['index', 'show'])->parameters(['worker-profiles' => 'workerProfile']);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Models\SkillCategory;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Arr;
 
@@ -12,7 +13,11 @@ abstract class BaseSkillCategoryRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user()?->role === 'admin' && $this->user()->account_status === 'active';
+        if ($this->isMethod('POST')) {
+            return $this->user()?->can('create', SkillCategory::class) ?? false;
+        }
+
+        return $this->user()?->can($this->isMethod('PUT') ? 'replace' : 'update', $this->route('skillCategory')) ?? false;
     }
 
     /** @return array<string, mixed> */

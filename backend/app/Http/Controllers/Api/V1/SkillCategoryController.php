@@ -22,11 +22,19 @@ class SkillCategoryController extends APIController
 
     public function replace(ReplaceSkillCategoryRequest $request, SkillCategory $skillCategory): JsonResponse
     {
+        if (! $this->isAble('replace', $skillCategory)) {
+            return $this->notAuthorized('You are not authorized to replace that category.');
+        }
+
         return $this->saveChanges($request, $skillCategory, 'Replaced');
     }
 
     public function update(UpdateSkillCategoryRequest $request, SkillCategory $skillCategory): JsonResponse
     {
+        if (! $this->isAble('update', $skillCategory)) {
+            return $this->notAuthorized('You are not authorized to update that category.');
+        }
+
         return $this->saveChanges($request, $skillCategory, 'Updated');
     }
 
@@ -49,6 +57,10 @@ class SkillCategoryController extends APIController
 
     public function destroy(Request $request, SkillCategory $skillCategory): JsonResponse
     {
+        if (! $this->isAble('delete', $skillCategory)) {
+            return $this->notAuthorized('You are not authorized to delete that category.');
+        }
+
         return DB::transaction(function () use ($request, $skillCategory): JsonResponse {
             $category = SkillCategory::query()->lockForUpdate()->findOrFail($skillCategory->category_id);
             if ($category->workerSkills()->exists() || $category->serviceRequests()->exists()) {
@@ -75,6 +87,10 @@ class SkillCategoryController extends APIController
 
     public function store(StoreSkillCategoryRequest $request): JsonResponse
     {
+        if (! $this->isAble('create', SkillCategory::class)) {
+            return $this->notAuthorized('You are not authorized to create a category.');
+        }
+
         $category = $this->createSkillCategory($request->user(), $request->mappedAttributes(), $request->validated('data.meta.reason'));
 
         return $this->success('Service category created.', (new SkillCategoryResource($category))->resolve($request), 201)
@@ -83,6 +99,7 @@ class SkillCategoryController extends APIController
 
     public function index(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', SkillCategory::class);
         $categories = SkillCategory::query();
         if ($request->user()->role !== 'admin') {
             $categories->where('is_active', true);
@@ -96,7 +113,7 @@ class SkillCategoryController extends APIController
 
     public function show(Request $request, SkillCategory $skillCategory): JsonResponse
     {
-        abort_unless($request->user()->role === 'admin' || $skillCategory->is_active, 404);
+        $this->authorize('view', $skillCategory);
 
         return $this->ok('Service category retrieved.', (new SkillCategoryResource($skillCategory))->resolve($request));
     }

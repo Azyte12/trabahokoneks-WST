@@ -13,7 +13,7 @@ class CategoryWorkersController extends APIController
 {
     public function index(Request $request, SkillCategory $skillCategory, WorkerProfileFilter $filters): JsonResponse
     {
-        abort_unless($request->user()->role === 'admin' || $skillCategory->is_active, 404);
+        $this->authorize('view', $skillCategory);
 
         $page = $skillCategory->workers()->directory()->filter($filters)
             ->orderBy('user_full_name')->orderBy('worker_profiles.worker_id')->paginate(10)->withQueryString();
