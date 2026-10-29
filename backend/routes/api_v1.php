@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CategoryWorkersController;
+use App\Http\Controllers\Api\V1\ProfileSkillsController;
 use App\Http\Controllers\Api\V1\SkillCategoryController;
 use App\Http\Controllers\Api\V1\WorkerProfileController;
 use App\Http\Controllers\Api\V1\WorkerSkillController;
@@ -39,4 +40,10 @@ Route::middleware(['auth.v1:token', 'active'])->withoutMiddleware(EnsureFrontend
     Route::apiResource('worker-skills', WorkerSkillController::class)->only(['store', 'show'])
         ->parameters(['worker-skills' => 'workerSkill']);
     Route::patch('worker-skills/{workerSkill}', [WorkerSkillController::class, 'update'])->name('worker-skills.update');
+    Route::put('worker-skills/{workerSkill}', [WorkerSkillController::class, 'replace'])->name('worker-skills.replace');
+    Route::delete('worker-skills/{workerSkill}', [WorkerSkillController::class, 'destroy'])->name('worker-skills.destroy');
+    Route::apiResource('worker-profiles.skills', ProfileSkillsController::class)->only(['index', 'show', 'store', 'destroy'])
+        ->parameters(['worker-profiles' => 'workerProfile', 'skills' => 'workerSkill'])->scoped();
+    Route::put('worker-profiles/{workerProfile}/skills/{workerSkill}', [ProfileSkillsController::class, 'replace'])->scopeBindings()->name('worker-profiles.skills.replace');
+    Route::patch('worker-profiles/{workerProfile}/skills/{workerSkill}', [ProfileSkillsController::class, 'update'])->scopeBindings()->name('worker-profiles.skills.update');
 });

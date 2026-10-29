@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Requests\Api\V1\ReplaceWorkerSkillRequest;
 use App\Http\Requests\Api\V1\StoreWorkerSkillRequest;
 use App\Http\Requests\Api\V1\UpdateWorkerSkillRequest;
 use App\Http\Resources\V1\WorkerSkillResource;
@@ -9,6 +10,7 @@ use App\Models\WorkerSkill;
 use App\Traits\ChangesWorkerSkills;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class WorkerSkillController extends APIController
 {
@@ -34,5 +36,21 @@ class WorkerSkillController extends APIController
         $skill = $this->updateWorkerSkill($request->user(), $workerSkill, $request->mappedAttributes(), $request->validated('data.meta.reason'));
 
         return $this->ok('Worker skill updated.', (new WorkerSkillResource($skill))->resolve($request));
+    }
+
+    public function replace(ReplaceWorkerSkillRequest $request, WorkerSkill $workerSkill): JsonResponse
+    {
+        $skill = $this->updateWorkerSkill($request->user(), $workerSkill, $request->mappedAttributes(), $request->validated('data.meta.reason'), 'replace');
+
+        return $this->ok('Worker skill replaced.', (new WorkerSkillResource($skill))->resolve($request));
+    }
+
+    public function destroy(Request $request, WorkerSkill $workerSkill): JsonResponse
+    {
+        $this->authorize('delete', $workerSkill);
+        $data = $request->validate(['data.meta.reason' => [Rule::requiredIf($request->user()->role === 'admin'), 'nullable', 'string', 'min:5', 'max:1000']]);
+        $this->deleteWorkerSkill($request->user(), $workerSkill, data_get($data, 'data.meta.reason'));
+
+        return $this->ok('Worker skill deleted.');
     }
 }

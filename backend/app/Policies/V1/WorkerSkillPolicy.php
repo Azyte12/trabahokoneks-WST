@@ -33,4 +33,17 @@ class WorkerSkillPolicy
             && ($user->tokenCan(Abilities::UpdateWorkerSkill)
                 || ($user->tokenCan(Abilities::UpdateOwnWorkerSkill) && (int) $skill->worker->user_id === (int) $user->user_id));
     }
+
+    public function replace(User $user, WorkerSkill $skill): bool
+    {
+        return $skill->worker->user->role === 'worker' && $skill->worker->user->account_status === 'active'
+            && $user->tokenCan(Abilities::ReplaceWorkerSkill);
+    }
+
+    public function delete(User $user, WorkerSkill $skill): bool
+    {
+        return $skill->worker->user->role === 'worker' && $skill->worker->user->account_status === 'active'
+            && ($user->tokenCan(Abilities::DeleteWorkerSkill)
+                || ($user->tokenCan(Abilities::DeleteOwnWorkerSkill) && (int) $skill->worker->user_id === (int) $user->user_id));
+    }
 }

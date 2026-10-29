@@ -17,12 +17,24 @@ abstract class BaseWorkerSkillRequest extends FormRequest
     public function authorize(): bool
     {
         return $this->isMethod('POST') ? ($this->user()?->can('create', WorkerSkill::class) ?? false)
-            : ($this->user()?->can('update', $this->route('workerSkill')) ?? false);
+            : ($this->user()?->can($this->isMethod('PUT') ? 'replace' : 'update', $this->route('workerSkill')) ?? false);
     }
 
     public function workerId(): int
     {
-        return (int) ($this->route('workerSkill')?->worker_id ?? $this->validated('data.relationships.worker.data.id'));
+        return (int) ($this->route('workerSkill')?->worker_id ?? $this->validated($this->workerInput()));
+    }
+
+    protected function workerInput(): string
+    {
+        return $this->route('workerProfile') ? 'worker' : 'data.relationships.worker.data.id';
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if ($this->route('workerProfile')) {
+            $this->merge(['worker' => $this->route('workerProfile')->worker_id]);
+        }
     }
 
     protected function workerRule(): mixed
@@ -43,7 +55,7 @@ abstract class BaseWorkerSkillRequest extends FormRequest
 
     protected function uniqueCategoryRule(): mixed
     {
-        $workerId = $this->route('workerSkill')?->worker_id ?? filter_var($this->input('data.relationships.worker.data.id'), FILTER_VALIDATE_INT);
+        $workerId = $this->route('workerSkill')?->worker_id ?? filter_var($this->input($this->workerInput()), FILTER_VALIDATE_INT);
 
         return Rule::unique('worker_skills', 'category_id')->where('worker_id', $workerId ?: 0)
             ->ignore($this->route('workerSkill')?->worker_skill_id, 'worker_skill_id');

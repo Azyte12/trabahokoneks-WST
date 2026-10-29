@@ -24,19 +24,30 @@ trait ChangesWorkerSkills
     }
 
     /** @param array<string, mixed> $attributes */
-    protected function updateWorkerSkill(User $actor, WorkerSkill $skill, array $attributes, ?string $reason): WorkerSkill
+    protected function updateWorkerSkill(User $actor, WorkerSkill $skill, array $attributes, ?string $reason, string $ability = 'update'): WorkerSkill
     {
-        return DB::transaction(function () use ($actor, $skill, $attributes, $reason): WorkerSkill {
+        return DB::transaction(function () use ($actor, $skill, $attributes, $reason, $ability): WorkerSkill {
             $worker = WorkerProfile::query()->lockForUpdate()->findOrFail($skill->worker_id);
             $current = $worker->workerSkills()->lockForUpdate()->findOrFail($skill->worker_skill_id);
-            Gate::forUser($actor)->authorize('update', $current);
+            Gate::forUser($actor)->authorize($ability, $current);
             $current->fill($attributes);
             if ($current->isDirty()) {
                 $current->save();
-                $this->skillChanged($actor, $worker, $current, 'Updated', $reason);
+                $this->skillChanged($actor, $worker, $current, $ability === 'replace' ? 'Replaced' : 'Updated', $reason);
             }
 
             return $current;
+        });
+    }
+
+    protected function deleteWorkerSkill(User $actor, WorkerSkill $skill, ?string $reason): void
+    {
+        DB::transaction(function () use ($actor, $skill, $reason): void {
+            $worker = WorkerProfile::query()->lockForUpdate()->findOrFail($skill->worker_id);
+            $current = $worker->workerSkills()->lockForUpdate()->findOrFail($skill->worker_skill_id);
+            Gate::forUser($actor)->authorize('delete', $current);
+            $current->delete();
+            $this->skillChanged($actor, $worker, $current, 'Deleted', $reason);
         });
     }
 
