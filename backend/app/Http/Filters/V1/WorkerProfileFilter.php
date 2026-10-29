@@ -10,6 +10,16 @@ class WorkerProfileFilter extends QueryFilter
 {
     use HandlesApiIncludes;
 
+    protected array $sortable = [
+        'name' => 'user_full_name',
+        'base_rate' => 'worker_profiles.base_rate',
+        'years_experience' => 'worker_profiles.years_experience',
+        'verification_status' => 'worker_profiles.verification_status',
+        'is_available' => 'worker_profiles.is_available',
+        'createdAt' => 'worker_profiles.created_at',
+        'updatedAt' => 'worker_profiles.updated_at',
+    ];
+
     protected function rules(): array
     {
         return [
@@ -19,6 +29,7 @@ class WorkerProfileFilter extends QueryFilter
             'createdAt' => ['bail', 'nullable', 'string', 'max:21', $this->dateRangeRule()],
             'updatedAt' => ['bail', 'nullable', 'string', 'max:21', $this->dateRangeRule()],
             'include' => ['bail', 'nullable', 'string', 'max:200'],
+            'sort' => ['bail', 'nullable', 'string', 'max:200'],
         ];
     }
 

@@ -11,6 +11,9 @@ abstract class QueryFilter
 {
     protected Builder $builder;
 
+    /** @var array<string, string> */
+    protected array $sortable = [];
+
     public function __construct(protected Request $request) {}
 
     public function apply(Builder $builder): Builder
@@ -29,6 +32,21 @@ abstract class QueryFilter
 
     /** @return array<string, list<string|Closure>> */
     abstract protected function rules(): array;
+
+    protected function sort(string $value): void
+    {
+        $columns = [];
+        foreach (explode(',', $value) as $attribute) {
+            $attribute = trim($attribute);
+            $descending = str_starts_with($attribute, '-');
+            $name = $descending ? substr($attribute, 1) : $attribute;
+            if (! isset($this->sortable[$name]) || isset($columns[$name])) {
+                continue;
+            }
+            $columns[$name] = true;
+            $this->builder->orderBy($this->sortable[$name], $descending ? 'desc' : 'asc');
+        }
+    }
 
     protected function dateRangeRule(): Closure
     {
