@@ -9,6 +9,8 @@ class WorkerAvailability extends Model
 {
     use HasFactory;
 
+    protected $table = 'worker_availability';
+
     protected $primaryKey = 'availability_id';
 
     protected $fillable = [
@@ -36,4 +38,3 @@ class WorkerAvailability extends Model
         );
     }
 }
-

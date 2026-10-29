@@ -223,7 +223,7 @@ class TokenAbilitiesTest extends TestCase
 
     public static function roleAbilities(): array
     {
-        return ['admin' => ['admin', ['category:create', 'category:update', 'category:replace', 'category:delete', 'worker-skill:create', 'worker-skill:update', 'worker-skill:replace', 'worker-skill:delete']],
+        return ['admin' => ['admin', ['category:create', 'category:update', 'category:replace', 'category:delete', 'worker-skill:create', 'worker-skill:update', 'worker-skill:replace', 'worker-skill:delete', 'user:read', 'user:create', 'user:update', 'user:replace', 'user:delete']],
             'client' => ['client', []], 'worker' => ['worker', ['worker-skill:own:create', 'worker-skill:own:update', 'worker-skill:own:delete']]];
     }
 

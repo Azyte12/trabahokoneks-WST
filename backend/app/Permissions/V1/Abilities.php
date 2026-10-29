@@ -28,6 +28,16 @@ final class Abilities
 
     public const DeleteOwnWorkerSkill = 'worker-skill:own:delete';
 
+    public const ReadUsers = 'user:read';
+
+    public const CreateUser = 'user:create';
+
+    public const UpdateUser = 'user:update';
+
+    public const ReplaceUser = 'user:replace';
+
+    public const DeleteUser = 'user:delete';
+
     /** @return list<string> */
     public static function getAbilities(User $user): array
     {
@@ -36,7 +46,8 @@ final class Abilities
         }
 
         return match ($user->role) {
-            'admin' => [self::CreateCategory, self::UpdateCategory, self::ReplaceCategory, self::DeleteCategory, self::CreateWorkerSkill, self::UpdateWorkerSkill, self::ReplaceWorkerSkill, self::DeleteWorkerSkill],
+            'admin' => [self::CreateCategory, self::UpdateCategory, self::ReplaceCategory, self::DeleteCategory, self::CreateWorkerSkill, self::UpdateWorkerSkill, self::ReplaceWorkerSkill, self::DeleteWorkerSkill,
+                self::ReadUsers, self::CreateUser, self::UpdateUser, self::ReplaceUser, self::DeleteUser],
             'worker' => [self::CreateOwnWorkerSkill, self::UpdateOwnWorkerSkill, self::DeleteOwnWorkerSkill],
             default => [],
         };

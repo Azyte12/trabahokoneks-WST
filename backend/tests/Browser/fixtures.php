@@ -14,6 +14,10 @@ $app->make(Kernel::class)->bootstrap();
 if (getenv('HANAPLY_BROWSER_TEST') !== '1' || config('database.default') !== 'sqlite' || ! str_contains(config('database.connections.sqlite.database'), 'hanaply-browser-')) {
     throw new RuntimeException('Browser fixtures require a dedicated temporary SQLite database.');
 }
+if (! getenv('LARAVEL_STORAGE_PATH') || realpath(storage_path()) !== realpath(getenv('LARAVEL_STORAGE_PATH'))
+    || ! str_contains(storage_path(), 'hanaply-browser-')) {
+    throw new RuntimeException('Browser fixtures require a dedicated temporary storage directory.');
+}
 if (($argv[1] ?? '') === 'cleanup') {
     foreach (DB::table('worker_documents')->pluck('file_path') as $filePath) {
         Storage::disk('local')->delete($filePath);

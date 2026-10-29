@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CategoryWorkersController;
 use App\Http\Controllers\Api\V1\ProfileSkillsController;
 use App\Http\Controllers\Api\V1\SkillCategoryController;
+use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\WorkerProfileController;
 use App\Http\Controllers\Api\V1\WorkerSkillController;
 use Illuminate\Support\Facades\Route;
@@ -37,6 +38,9 @@ Route::middleware(['auth.v1', 'active'])->group(function (): void {
 });
 
 Route::middleware(['auth.v1:token', 'active'])->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->group(function (): void {
+    Route::apiResource('users', UserController::class)->only(['index', 'show', 'store', 'destroy']);
+    Route::put('users/{user}', [UserController::class, 'replace'])->name('users.replace');
+    Route::patch('users/{user}', [UserController::class, 'update'])->name('users.update');
     Route::apiResource('worker-skills', WorkerSkillController::class)->only(['store', 'show'])
         ->parameters(['worker-skills' => 'workerSkill']);
     Route::patch('worker-skills/{workerSkill}', [WorkerSkillController::class, 'update'])->name('worker-skills.update');

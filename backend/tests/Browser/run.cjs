@@ -20,9 +20,10 @@ let pdf='%PDF-1.4\n';const offsets=[0];for(let i=0;i<pdfObjects.length;i++){offs
 const xref=Buffer.byteLength(pdf);pdf+='xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
 fs.writeFileSync(documentFile,pdf);
 const env = { ...process.env, HANAPLY_BROWSER_TEST: '1', HANAPLY_BROWSER_PASSWORD: password, HANAPLY_BROWSER_PAGINATION:process.argv.includes('--verification-only')?'1':'0', APP_ENV: 'local', APP_DEBUG: 'false', DB_CONNECTION: 'sqlite', DB_DATABASE: database, DB_URL: '', LARAVEL_STORAGE_PATH:testStorage, JWT_SECRET:crypto.randomBytes(64).toString('hex'), SESSION_DRIVER: 'file', SESSION_DOMAIN: 'localhost', SESSION_SECURE_COOKIE: 'false', CACHE_STORE: 'file', PAYMONGO_SECRET_KEY: '', PAYMONGO_WEBHOOK_SECRET: '', PAYMONGO_LIVEMODE: 'false' };
-const fixture = spawnSync('php', ['tests/Browser/fixtures.php'], { cwd: root, env, encoding: 'utf8', windowsHide: true });
+const phpFlags = ['-d', 'variables_order=EGPCS'];
+const fixture = spawnSync('php', [...phpFlags, 'tests/Browser/fixtures.php'], { cwd: root, env, encoding: 'utf8', windowsHide: true });
 if (fixture.status !== 0) throw new Error('Browser fixture setup failed: ' + fixture.stderr + fixture.stdout);
-const server = spawn('php', ['artisan', 'serve', '--host=127.0.0.1', '--port=' + backendPort, '--no-reload'], { cwd: root, env, windowsHide: true, stdio: 'ignore' });
+const server = spawn('php', [...phpFlags, '-S', '127.0.0.1:' + backendPort, path.join(root, 'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')], { cwd: path.join(root, 'public'), env, windowsHide: true, stdio: 'ignore' });
 const chromePath = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const profile = path.join(temp, 'chrome');
 const chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
@@ -52,8 +53,16 @@ async function navigate(route) {
 }
 async function login(role) {
   await navigate('/login');
-  const status = await evaluate(`(async()=>{await fetch('http://localhost:8000/sanctum/csrf-cookie',{credentials:'include'});const cookie=document.cookie.split('; ').find(c=>c.startsWith('XSRF-TOKEN='));const response=await fetch('http://localhost:8000/login',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','Accept':'application/json','X-XSRF-TOKEN':cookie?decodeURIComponent(cookie.slice(11)):''},body:JSON.stringify({email:${JSON.stringify(role+'@browser.example.test')},password:${JSON.stringify(password)}})});return response.status;})()`);
-  if (status !== 200) throw new Error('Browser login failed for ' + role + ': ' + status);
+  let response;
+  for(let attempt=0;attempt<2;attempt++){
+    response = await evaluate(`(async()=>{await fetch('http://localhost:8000/sanctum/csrf-cookie',{credentials:'include'});const cookie=document.cookie.split('; ').find(c=>c.startsWith('XSRF-TOKEN='));const response=await fetch('http://localhost:8000/login',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','Accept':'application/json','X-XSRF-TOKEN':cookie?decodeURIComponent(cookie.slice(11)):''},body:JSON.stringify({email:${JSON.stringify(role+'@browser.example.test')},password:${JSON.stringify(password)}})});return {status:response.status,retryAfter:Number(response.headers.get('Retry-After'))};})()`);
+    if(response.status!==429||attempt===1)break;
+    const retryAfter=response.retryAfter||60;
+    if(!Number.isFinite(retryAfter)||retryAfter<1||retryAfter>60)throw new Error('Unexpected login retry interval');
+    console.log('WAIT Login rate limit; retrying in '+retryAfter+' seconds');
+    await sleep(retryAfter*1000);
+  }
+  if (response.status !== 200) throw new Error('Browser login failed for ' + role + ': ' + response.status);
   await navigate('/' + role + '/dashboard'); await text('portal');
 }
 function pass(message) { console.log('PASS ' + message); }
@@ -140,6 +149,49 @@ async function checkJwt() {
   pass('Admin PUT replacement, repeat PUT, DELETE and repeat DELETE; client writes and incomplete PUT rejected');
   pass('PATCH preserves omitted fields and signed token abilities reflect roles and survive refresh');
 }
+async function checkManagedResources() {
+  const result = await evaluate(`(async()=>{
+    const call=(method,path,token,body)=>fetch('http://localhost:8000'+path,{method,credentials:'omit',cache:'no-store',headers:{Accept:'application/json','Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},...(body?{body:JSON.stringify(body)}:{})});
+    const signIn=async role=>{const response=await call('POST','/api/v1/auth/login',null,{email:role+'@browser.example.test',password:${JSON.stringify(password)}});if(response.status!==200)throw new Error('Resource API login failed: '+role+' '+response.status);return (await response.json()).data.access_token;};
+    const worker=await signIn('worker');const admin=await signIn('admin');
+    const own=await call('GET','/api/v1/auth/me?include=worker_profile',worker);
+    const workerId=(await own.json()).data.worker_profile.worker_id;
+    const catalog=await call('GET','/api/v1/skill-categories',worker);
+    const categoryId=(await catalog.json()).data[0].category_id;
+    const reason={reason:'Verify isolated account and skill management'};
+    const attributes={full_name:'Managed Browser Worker',email:'managed@browser.example.test',contact_number:'09123456789',role:'worker',account_status:'active',password:${JSON.stringify(password)},password_confirmation:${JSON.stringify(password)}};
+    const created=await call('POST','/api/v1/users',admin,{data:{type:'users',attributes,meta:reason}});
+    if(created.status!==201)return {createUser:created.status};
+    const user=(await created.json()).data;const userPath='/api/v1/users/'+user.user_id;
+    const userDetail=await call('GET',userPath+'?include=worker_profile',admin);
+    const details=(await userDetail.json()).data;
+    const otherWorkerId=details.worker_profile.worker_id;
+    const skillPath='/api/v1/worker-profiles/'+workerId+'/skills';
+    const skillCreated=await call('POST',skillPath,worker,{data:{type:'worker-skills',attributes:{category_id:categoryId,years_experience:2}}});
+    if(skillCreated.status!==201)return {createSkill:skillCreated.status};
+    const skill=(await skillCreated.json()).data;const itemPath=skillPath+'/'+skill.worker_skill_id;
+    const read=await call('GET',itemPath,worker);
+    const changed=await call('PATCH',itemPath,worker,{data:{attributes:{years_experience:3}}});
+    const changedSkill=(await changed.json()).data;
+    const list=await call('GET',skillPath+'?sort=-years_experience',worker);const listed=await list.json();
+    const wrongParent=await call('GET','/api/v1/worker-profiles/'+otherWorkerId+'/skills/'+skill.worker_skill_id,admin);
+    const transfer=await call('PATCH',itemPath,worker,{data:{attributes:{years_experience:4},relationships:{worker:{data:{id:otherWorkerId}}}}});
+    const workerPut=await call('PUT',itemPath,worker,{data:{attributes:{category_id:categoryId,years_experience:null}}});
+    const adminPut=await call('PUT',itemPath,admin,{data:{attributes:{category_id:categoryId,years_experience:null},meta:reason}});
+    const deletedSkill=await call('DELETE',itemPath,worker);const missingSkill=await call('GET',itemPath,worker);
+    const forbiddenUsers=await call('GET','/api/v1/users',worker);
+    const patched=await call('PATCH',userPath,admin,{data:{attributes:{full_name:'Updated Browser Worker'},meta:reason}});
+    const replaced=await call('PUT',userPath,admin,{data:{attributes:{...attributes,full_name:'Updated Browser Worker'},meta:reason}});
+    const users=await call('GET','/api/v1/users?role=worker&full_name=Updated*&sort=full_name',admin);const usersList=await users.json();
+    const deletedUser=await call('DELETE',userPath,admin);const missingUser=await call('GET',userPath,admin);
+    await call('POST','/api/v1/auth/logout',worker);await call('POST','/api/v1/auth/logout',admin);
+    return {skills:{created:skillCreated.status,location:skillCreated.headers.get('Location')?.endsWith('/api/v1/worker-skills/'+skill.worker_skill_id),read:read.status,patch:changed.status,experience:changedSkill.years_experience,list:list.status,listed:listed.total===1&&listed.per_page===10,wrongParent:wrongParent.status,transfer:transfer.status,workerPut:workerPut.status,adminPut:adminPut.status,deleted:deletedSkill.status,missing:missingSkill.status},users:{created:created.status,profile:details.worker_profile.verification_status==='Pending'&&details.worker_profile.is_available===false,private:!('password_hash' in user)&&!('api_token_version' in user),forbidden:forbiddenUsers.status,patched:patched.status,replaced:replaced.status,list:users.status,listed:usersList.total===1&&usersList.per_page===10,deleted:deletedUser.status,missing:missingUser.status}};
+  })()`, 60000);
+  const expected={skills:{created:201,location:true,read:200,patch:200,experience:3,list:200,listed:true,wrongParent:404,transfer:422,workerPut:403,adminPut:200,deleted:200,missing:404},users:{created:201,profile:true,private:true,forbidden:403,patched:200,replaced:200,list:200,listed:true,deleted:200,missing:404}};
+  if(JSON.stringify(result)!==JSON.stringify(expected))throw new Error('Managed resource checks failed: '+JSON.stringify(result));
+  pass('Worker skill ownership, nested CRUD, scoped parent binding and Admin replacement over HTTP');
+  pass('Private Admin user CRUD, automatic pending Worker profile, filters and pagination over HTTP');
+}
 async function checkLayouts() {
   await navigate('/admin/dashboard');await text('Welcome, Browser Admin');
   const separated=await evaluate(`(()=>{const cards=Array.from(document.querySelectorAll('.hp-dashboard>.hp-card'));return cards.length>=2&&cards[1].getBoundingClientRect().top-cards[0].getBoundingClientRect().bottom>=20;})()`);if(!separated)throw new Error('Dashboard cards have insufficient spacing');
@@ -177,6 +229,7 @@ async function checkLayouts() {
     await command('Emulation.setDeviceMetricsOverride', {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
     await command('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:8000/*' }] });
     await checkJwt();
+    if(process.argv.includes('--resources-only')){await checkManagedResources();console.log('Managed resource browser acceptance passed.');return;}
     if(process.argv.includes('--jwt-only')){console.log('JWT browser acceptance passed.');return;}
     if(process.argv.includes('--layout-only')){await login('admin');await checkLayouts();console.log('Layout checks passed. Screenshot: '+path.join(temp,'admin-dashboard.png'));return;}
     await login('worker'); await navigate('/worker/profile-services'); await text('Verification: Pending');
@@ -238,5 +291,5 @@ async function checkLayouts() {
     await checkLayouts();
     console.log('Browser acceptance passed. Screenshot: ' + path.join(temp, 'admin-dashboard.png'));
   } catch (error) { console.error(error.message); console.error('Pending API paths: '+JSON.stringify([...apiRequests.values()])); console.error('Failed API requests: '+JSON.stringify(apiFailures)); if (socket?.readyState === WebSocket.OPEN) { const screenshot = await command('Page.captureScreenshot', { format: 'png' }).catch(() => null); if (screenshot) { fs.writeFileSync(path.join(temp, 'failure.png'), Buffer.from(screenshot.data, 'base64')); console.error('Failure screenshot: ' + path.join(temp, 'failure.png')); } console.error((await evaluate('document.body.innerText').catch(() => '')).slice(0, 2500)); } process.exitCode = 1; }
-  finally { socket?.close(); for (const child of [server, chrome]) { if (child.pid) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 }); } spawnSync('php', ['tests/Browser/fixtures.php', 'cleanup'], {cwd: root, env, windowsHide: true, stdio: 'ignore', timeout: 5000}); }
+  finally { socket?.close(); for (const child of [server, chrome]) { if (child.pid) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 }); } spawnSync('php', [...phpFlags, 'tests/Browser/fixtures.php', 'cleanup'], {cwd: root, env, windowsHide: true, stdio: 'ignore', timeout: 5000}); }
 })();
