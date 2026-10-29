@@ -14,13 +14,25 @@ final class Abilities
 
     public const DeleteCategory = 'category:delete';
 
+    public const CreateWorkerSkill = 'worker-skill:create';
+
+    public const CreateOwnWorkerSkill = 'worker-skill:own:create';
+
+    public const UpdateWorkerSkill = 'worker-skill:update';
+
+    public const UpdateOwnWorkerSkill = 'worker-skill:own:update';
+
     /** @return list<string> */
     public static function getAbilities(User $user): array
     {
-        if ($user->account_status !== 'active' || $user->role !== 'admin') {
+        if ($user->account_status !== 'active') {
             return [];
         }
 
-        return [self::CreateCategory, self::UpdateCategory, self::ReplaceCategory, self::DeleteCategory];
+        return match ($user->role) {
+            'admin' => [self::CreateCategory, self::UpdateCategory, self::ReplaceCategory, self::DeleteCategory, self::CreateWorkerSkill, self::UpdateWorkerSkill],
+            'worker' => [self::CreateOwnWorkerSkill, self::UpdateOwnWorkerSkill],
+            default => [],
+        };
     }
 }

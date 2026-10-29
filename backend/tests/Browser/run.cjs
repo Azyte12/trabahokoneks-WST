@@ -124,7 +124,7 @@ async function checkJwt() {
     const refresh=await call('POST','/api/v1/auth/refresh',original);
     if(refresh.status!==200)return {login:login.status,refresh:refresh.status};
     const replacement=(await refresh.json()).data.access_token;
-    const abilities={client:JSON.stringify(tokenAbilities(original))==='[]',admin:JSON.stringify(tokenAbilities(adminToken))===JSON.stringify(['category:create','category:update','category:replace','category:delete']),refresh:JSON.stringify(tokenAbilities(replacement))===JSON.stringify(tokenAbilities(original))};
+    const abilities={client:JSON.stringify(tokenAbilities(original))==='[]',admin:['category:create','category:update','category:replace','category:delete'].every(ability=>tokenAbilities(adminToken).includes(ability)),refresh:JSON.stringify(tokenAbilities(replacement))===JSON.stringify(tokenAbilities(original))};
     const oldToken=await call('GET','/api/v1/auth/me',original);
     const refreshed=await call('GET','/api/v1/auth/me',replacement);
     const logout=await call('POST','/api/v1/auth/logout',replacement);

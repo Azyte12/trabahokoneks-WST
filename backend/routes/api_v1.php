@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CategoryWorkersController;
 use App\Http\Controllers\Api\V1\SkillCategoryController;
 use App\Http\Controllers\Api\V1\WorkerProfileController;
+use App\Http\Controllers\Api\V1\WorkerSkillController;
 use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 
@@ -32,4 +33,10 @@ Route::middleware(['auth.v1', 'active'])->group(function (): void {
         ->only(['index', 'show'])->parameters(['worker-profiles' => 'workerProfile']);
     Route::apiResource('skill-categories.worker-profiles', CategoryWorkersController::class)
         ->only(['index'])->parameters(['skill-categories' => 'skillCategory']);
+});
+
+Route::middleware(['auth.v1:token', 'active'])->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->group(function (): void {
+    Route::apiResource('worker-skills', WorkerSkillController::class)->only(['store', 'show'])
+        ->parameters(['worker-skills' => 'workerSkill']);
+    Route::patch('worker-skills/{workerSkill}', [WorkerSkillController::class, 'update'])->name('worker-skills.update');
 });
