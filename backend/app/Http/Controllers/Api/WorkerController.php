@@ -1,6 +1,7 @@
 <?php
 
 namespace App\Http\Controllers\Api;
+
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -46,7 +47,7 @@ class WorkerController extends Controller
                 'jobs', 'jobs.worker_id', '=', 'wp.worker_id'
             )
             ->where('u.role', 'worker')->where('u.account_status', 'active')
-            ->select('wp.worker_id', 'u.user_id', 'u.full_name', 'wp.bio',
+            ->select('wp.worker_id', 'u.user_id', 'u.full_name', 'u.profile_photo_path', 'wp.bio',
                 'wp.base_rate', 'wp.years_experience', 'wp.verification_status',
                 'wp.is_available', 'wp.operating_radius_km', 'wp.latitude', 'wp.longitude',
                 'reviews.rating_avg', 'reviews.rating_count', 'jobs.completed_jobs')
@@ -63,6 +64,8 @@ class WorkerController extends Controller
         $data = $workers->map(function ($w) use ($skills, $originLat, $originLng,
             $ratingWeight, $distanceWeight, $jobsWeight, $experienceWeight, $weightTotal) {
             $w->skills = $skills->get($w->worker_id, collect())->values();
+            $w->avatar_url = $w->profile_photo_path ? route('profile-photos.show', ['user' => $w->user_id, 'v' => substr(hash('sha256', $w->profile_photo_path), 0, 16)]) : null;
+            unset($w->profile_photo_path);
             $w->rating_avg = $w->rating_avg === null ? null : round((float) $w->rating_avg, 2);
             $w->rating_count = (int) ($w->rating_count ?? 0);
             $w->completed_jobs = (int) ($w->completed_jobs ?? 0);
@@ -90,6 +93,7 @@ class WorkerController extends Controller
                 + $distanceScore * $distanceWeight
                 + $jobsScore * $jobsWeight
                 + $experienceScore * $experienceWeight) / $weightTotal, 1);
+
             return $w;
         })->sort(function ($a, $b) {
             return ($b->ranking_score <=> $a->ranking_score)

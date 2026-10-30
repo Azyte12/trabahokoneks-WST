@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Notification;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -25,9 +27,7 @@ class PaymongoController extends Controller
         abort_unless(in_array($job->quote_status, ['Legacy', 'Accepted'], true), 422, 'The Client must accept the service quote before checkout.');
         abort_unless((int) round((float) $job->total_amount * 100) >= 100, 422, 'Amount must be at least PHP 1.00.');
 
-        $key = config('paymongo.secret_key');
-        abort_unless($key && str_starts_with($key, 'sk_test_') && ! config('paymongo.livemode'),
-            503, 'Test-mode PayMongo secret key is required. Live charges are disabled.');
+        $key = $this->testKey();
 
         // Serialize checkout creation per booking to prevent double-charge opportunities.
         $checkout = DB::transaction(function () use ($job) {
@@ -44,6 +44,7 @@ class PaymongoController extends Controller
             }
             abort_if($payment->payment_method !== 'online', 409, 'Existing payment is not online. Resolve manually.');
             abort_if($payment->payment_status === 'Paid', 409, 'Already paid.');
+            abort_if($payment->payment_status === 'Refunded', 409, 'This payment has been refunded. A new booking is required for another payment.');
             abort_if((int) round((float) $payment->amount * 100) !== (int) round((float) $job->total_amount * 100),
                 409, 'Booking total does not match the payment record.');
 
@@ -81,8 +82,8 @@ class PaymongoController extends Controller
                             'amount' => $cents, 'currency' => 'PHP', 'quantity' => 1,
                         ]],
                         'payment_method_types' => config('paymongo.methods'),
-                        'success_url' => $url.'/client/payments?checkout=returned',
-                        'cancel_url' => $url.'/client/payments?checkout=cancelled',
+                        'success_url' => $url.'/client/payments?checkout=returned&request_id='.$requestId,
+                        'cancel_url' => $url.'/client/payments?checkout=cancelled&request_id='.$requestId,
                         'reference_number' => $record->reference_number,
                     ]],
                 ]);
@@ -116,6 +117,66 @@ class PaymongoController extends Controller
         return response()->json(['checkout_url' => $checkoutUrl]);
     }
 
+    private function testKey(): string
+    {
+        $key = config('paymongo.secret_key');
+        abort_unless(is_string($key) && str_starts_with($key, 'sk_test_') && ! config('paymongo.livemode'),
+            503, 'Test-mode PayMongo secret key is required. Live charges are disabled.');
+
+        return $key;
+    }
+
+    public function refreshPayment(Request $request, int $requestId): JsonResponse
+    {
+        abort_unless($request->user()->role === 'client', 403);
+        $clientId = DB::table('client_profiles')->where('user_id', $request->user()->user_id)->value('client_id');
+        abort_unless($clientId, 403);
+        $booking = DB::table('service_requests')->where('request_id', $requestId)->where('client_id', $clientId)->first();
+        abort_unless($booking, 404, 'Booking not found.');
+        abort_unless($booking->status === 'Completed', 422, 'Payment is available after job completion.');
+        $payment = DB::table('payments')->where('request_id', $requestId)->first();
+        if (! $payment) {
+            return response()->json(['payment_status' => 'Pending', 'message' => 'No checkout has been started yet.']);
+        }
+        abort_unless($payment->payment_method === 'online' && $payment->payment_provider === 'PayMongo', 409, 'This payment is not a PayMongo checkout.');
+        $key = $this->testKey();
+        if (in_array($payment->payment_status, ['Paid', 'Refunded'], true)) {
+            return response()->json(['payment_status' => $payment->payment_status, 'message' => $payment->payment_status === 'Refunded' ? 'This payment has been refunded.' : 'Payment is already confirmed.']);
+        }
+        $checkout = DB::table('paymongo_checkouts')->where('payment_id', $payment->payment_id)->orderByDesc('id')->first();
+        abort_unless($checkout && $checkout->session_id, 409, 'The checkout cannot be verified yet. Do not start another payment; contact support.');
+        try {
+            $response = Http::withBasicAuth($key, '')->acceptJson()->timeout(15)
+                ->get('https://api.paymongo.com/v1/checkout_sessions/'.rawurlencode($checkout->session_id));
+        } catch (ConnectionException) {
+            return response()->json(['message' => 'PayMongo could not be reached. Your payment status has not been changed. Try checking again shortly.'], 502);
+        }
+        abort_unless($response->successful(), 502, 'PayMongo could not verify this checkout. Your payment status has not been changed.');
+        $session = $response->json('data');
+        abort_unless(is_array($session) && ($session['id'] ?? null) === $checkout->session_id
+            && data_get($session, 'attributes.livemode') === false
+            && data_get($session, 'attributes.reference_number') === $checkout->reference_number, 502, 'PayMongo checkout details did not match the stored test payment.');
+        $payments = data_get($session, 'attributes.payments', []);
+        abort_unless(is_array($payments), 502, 'PayMongo returned invalid payment details.');
+        $paid = collect($payments)->contains(fn ($entry): bool => data_get($entry, 'attributes.status', data_get($entry, 'status')) === 'paid');
+        if ($paid) {
+            $this->confirmPaidSession($session, $request->user()->user_id);
+        } elseif (data_get($session, 'attributes.status') === 'expired') {
+            DB::transaction(function () use ($payment, $checkout): void {
+                $current = DB::table('payments')->where('payment_id', $payment->payment_id)->lockForUpdate()->first();
+                if ($current->payment_status === 'Paid') {
+                    return;
+                }
+                DB::table('paymongo_checkouts')->where('id', $checkout->id)->where('status', '!=', 'paid')->update(['status' => 'expired', 'updated_at' => now()]);
+                DB::table('payments')->where('payment_id', $payment->payment_id)->update(['payment_status' => 'Pending', 'updated_at' => now()]);
+            });
+        }
+        $status = DB::table('payments')->where('payment_id', $payment->payment_id)->value('payment_status');
+
+        return response()->json(['payment_status' => $status, 'message' => $status === 'Paid' ? 'Payment confirmed by PayMongo.'
+            : (data_get($session, 'attributes.status') === 'expired' ? 'This checkout has expired. You can start a new test checkout.' : 'PayMongo has not confirmed payment yet.')]);
+    }
+
     public function webhook(Request $request)
     {
         $secret = config('paymongo.webhook_secret');
@@ -140,6 +201,16 @@ class PaymongoController extends Controller
         $isLive = data_get($body, 'data.attributes.livemode', data_get($body, 'data.livemode'));
         abort_unless($isLive === false, 400);
         $session = data_get($body, 'data.attributes.data') ?: data_get($body, 'data.data');
+        $this->confirmPaidSession(is_array($session) ? $session : []);
+
+        return response()->json(['ok' => true]);
+    }
+
+    private function confirmPaidSession(array $session, ?int $actorId = null): void
+    {
+        if (array_key_exists('livemode', $session['attributes'] ?? [])) {
+            abort_unless($session['attributes']['livemode'] === false, 422, 'Live checkout sessions are not allowed.');
+        }
         $id = data_get($session, 'id');
         abort_unless(is_string($id) && str_starts_with($id, 'cs_'), 422, 'Invalid checkout session ID.');
 
@@ -153,33 +224,38 @@ class PaymongoController extends Controller
         $currency = data_get($paid, 'attributes.currency', data_get($paid, 'currency'));
         $paymentMode = data_get($paid, 'attributes.livemode', data_get($paid, 'livemode'));
         abort_unless(is_string($paymentId) && str_starts_with($paymentId, 'pay_') && is_int($paidAmount) && $currency === 'PHP' && $paymentMode === false, 422);
+        $providerPaidAt = data_get($paid, 'attributes.paid_at', data_get($paid, 'paid_at'));
+        $paidAt = is_int($providerPaidAt) && $providerPaidAt > 0 && $providerPaidAt <= time() + 300
+            ? CarbonImmutable::createFromTimestampUTC($providerPaidAt) : now();
 
-        DB::transaction(function () use ($id, $paymentId, $paidAmount, $session) {
-            $checkout = DB::table('paymongo_checkouts')->where('session_id', $id)->lockForUpdate()->first();
+        $stored = DB::table('paymongo_checkouts')->where('session_id', $id)->first();
+        abort_unless($stored, 404, 'Unknown checkout session.');
+        DB::transaction(function () use ($id, $paymentId, $paidAmount, $session, $stored, $actorId, $paidAt): void {
+            $payment = DB::table('payments')->where('payment_id', $stored->payment_id)->lockForUpdate()->first();
+            abort_unless($payment, 404);
+            $checkout = DB::table('paymongo_checkouts')->where('id', $stored->id)->where('session_id', $id)->lockForUpdate()->first();
             abort_unless($checkout, 404, 'Unknown checkout session.');
             abort_unless(data_get($session, 'attributes.reference_number') === $checkout->reference_number,
                 422, 'Checkout reference mismatch.');
-            $payment = DB::table('payments')->where('payment_id', $checkout->payment_id)->lockForUpdate()->first();
-            abort_unless($payment, 404);
             abort_unless($payment->currency === 'PHP' && $payment->payment_provider === 'PayMongo' && $payment->payment_method === 'online', 422);
             abort_unless((int) round((float) $payment->amount * 100) === (int) $paidAmount, 422, 'Amount mismatch.');
-            if ($payment->payment_status === 'Paid') {
+            if (in_array($payment->payment_status, ['Paid', 'Refunded'], true)) {
                 abort_unless($checkout->status === 'paid' && $checkout->provider_payment_id === $paymentId, 409, 'Payment identity mismatch.');
 
                 return;
             }
             DB::table('paymongo_checkouts')->where('id', $checkout->id)->update([
                 'status' => 'paid', 'provider_payment_id' => $paymentId,
-                'paid_at' => now(), 'updated_at' => now(),
+                'paid_at' => $paidAt, 'updated_at' => now(),
             ]);
             DB::table('payments')->where('payment_id', $payment->payment_id)->update([
-                'payment_status' => 'Paid', 'paid_at' => now(), 'updated_at' => now(),
+                'payment_status' => 'Paid', 'paid_at' => $paidAt, 'updated_at' => now(),
             ]);
             DB::table('payment_transactions')->insert([
                 'payment_id' => $payment->payment_id,
                 'transaction_reference' => $paymentId, 'transaction_type' => 'payment',
                 'amount' => $payment->amount, 'transaction_status' => 'Succeeded',
-                'provider_response_reference' => $id, 'processed_at' => now(),
+                'provider_response_reference' => $id, 'recorded_by' => $actorId, 'processed_at' => $paidAt,
                 'created_at' => now(), 'updated_at' => now(),
             ]);
             $booking = DB::table('service_requests')->where('request_id', $payment->request_id)->first();
@@ -191,6 +267,5 @@ class PaymongoController extends Controller
             }
         });
 
-        return response()->json(['ok' => true]);
     }
 }

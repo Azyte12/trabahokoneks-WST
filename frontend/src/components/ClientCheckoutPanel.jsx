@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../api/axios";
 import {StatusBadge} from './AdminVerificationPanel';
 
@@ -7,43 +7,93 @@ export default function ClientCheckoutPanel() {
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [payingId, setPayingId] = useState(null);
+  const [checkingId, setCheckingId] = useState(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
-  const [refresh, setRefresh] = useState(0);
-
-  useEffect(() => {
-    let active = true;
+  const mounted = useRef(false), version = useRef(0), request = useRef(null), action = useRef(false), returnHandled = useRef(false);
+  const returnQuery = useRef(new URLSearchParams(window.location.search));
+  const busy = payingId !== null || checkingId !== null;
+  const verify = useCallback(async ids => Promise.all(ids.map(async id => {
+    try {
+      const {data} = await api.post(`/api/client/requests/${id}/payment-status`);
+      if (!['Pending','Processing','Paid','Failed','Refunded'].includes(data.payment_status)) throw new Error('Unexpected payment status response.');
+      return {id,status:data.payment_status,message:data.message};
+    } catch (e) { return {id,error:e.response?.data?.message || e.message || 'Unable to verify payment.'}; }
+  })),[]);
+  const load = useCallback(async (checkProvider=false) => {
+    if (!mounted.current) return;
+    const current = ++version.current;
+    request.current?.abort();
+    const controller = new AbortController(); request.current = controller;
     setLoading(true);
     setError("");
-
-    api.get("/api/client/payable-requests", {params: {page}})
-      .then(({ data }) => {
-        if (active) {setBookings(data.data || []);setHasNext(Boolean(data.next_page_url));}
-      })
-      .catch((err) => {
-        if (active) {
-          setError(
-            err.response?.data?.message ||
-            "Unable to load completed bookings."
-          );
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
-    return () => { active = false; };
-  }, [page, refresh]);
-
-  const handlePayment = async (requestId) => {
-    setPayingId(requestId);
-    setError("");
-
     try {
+      const {data} = await api.get('/api/client/payable-requests',{signal:controller.signal,params:{page}});
+      if (!mounted.current || controller.signal.aborted || current !== version.current) return;
+      let rows = data.data || [];
+      const returned = !returnHandled.current && returnQuery.current.get('checkout') === 'returned';
+      if (checkProvider || returned || rows.some(row=>row.payment_status==='Processing'&&row.payment_method!=='cash')) {
+        returnHandled.current = true;
+        const returnedId = Number(returnQuery.current.get('request_id'));
+        const ids = returned && Number.isSafeInteger(returnedId) && returnedId > 0 ? [returnedId]
+          : rows.filter(row=>row.payment_status==='Processing'&&row.payment_method!=='cash').map(row=>row.request_id);
+        const results = await verify([...new Set(ids)]);
+        if (!mounted.current || controller.signal.aborted || current !== version.current) return;
+        rows = rows.map(row=>{const result=results.find(item=>item.id===row.request_id&&!item.error);return result?{...row,payment_status:result.status}:row;});
+        const confirmed = results.filter(item=>item.status==='Paid');
+        const failures = results.filter(item=>item.error);
+        setNotice(confirmed.length?`PayMongo confirmed payment for request${confirmed.length>1?'s':''} ${confirmed.map(item=>'#'+item.id).join(', ')}.`
+          : failures.length?'':ids.length?'Payment checked with PayMongo. No additional payment has been confirmed.':'Payment records refreshed.');
+        if (failures.length) setError([...new Set(failures.map(item=>item.error))].join(' '));
+      } else if (!returnHandled.current && returnQuery.current.get('checkout')==='cancelled') {
+        returnHandled.current = true;
+        setNotice('Checkout was closed. Check the payment status before trying again.');
+      }
+      setBookings(rows); setHasNext(Boolean(data.next_page_url));
+    } catch (err) {
+      if (mounted.current && !controller.signal.aborted && current === version.current) setError(err.response?.data?.message || 'Unable to load completed bookings.');
+    } finally { if (mounted.current && current === version.current) setLoading(false); }
+  },[page,verify]);
+  useEffect(()=>{
+    mounted.current = true; load();
+    return ()=>{mounted.current=false;++version.current;request.current?.abort();};
+  },[load]);
+
+  const checkPayment = async booking => {
+    if (action.current) return;
+    action.current = true; setCheckingId(booking.request_id); setError(''); setNotice('');
+    const current = version.current;
+    try {
+      const [result] = await verify([booking.request_id]);
+      if (!mounted.current || current !== version.current) return;
+      if (result.error) throw new Error(result.error);
+      setBookings(rows=>rows.map(row=>row.request_id===booking.request_id?{...row,payment_status:result.status}:row));
+      setNotice(result.status==='Paid'?`PayMongo confirmed payment for request #${booking.request_id}.`:result.message||'PayMongo has not confirmed payment yet. You can resume the existing checkout.');
+    } catch (e) { if (mounted.current && current === version.current) setError(e.message); }
+    finally { action.current=false;if(mounted.current)setCheckingId(null); }
+  };
+
+  const handlePayment = async booking => {
+    if (action.current) return;
+    action.current = true; setPayingId(booking.request_id); setError(''); setNotice('');
+    const current = version.current;
+    try {
+      if (booking.payment_status==='Processing') {
+        const [result] = await verify([booking.request_id]);
+        if (!mounted.current || current !== version.current) return;
+        if (result.error) throw new Error(result.error);
+        if (result.status==='Paid') {
+          setBookings(rows=>rows.map(row=>row.request_id===booking.request_id?{...row,payment_status:'Paid'}:row));
+          setNotice(`PayMongo confirmed payment for request #${booking.request_id}.`);
+          return;
+        }
+      }
       const response = await api.post(
-        `/api/client/requests/${requestId}/checkout`
+        `/api/client/requests/${booking.request_id}/checkout`
       );
+      if (!mounted.current || current !== version.current) return;
 
       const checkoutUrl = response.data.checkout_url;
       const url = new URL(checkoutUrl);
@@ -58,13 +108,12 @@ export default function ClientCheckoutPanel() {
       window.location.assign(checkoutUrl);
 
     } catch (err) {
-      setError(
+      if (mounted.current && current === version.current) setError(
         err.response?.data?.message ||
         err.message ||
         "Unable to start checkout."
       );
-      setPayingId(null);
-    }
+    } finally { action.current=false;if(mounted.current)setPayingId(null); }
   };
 
   if (loading) return <p>Loading completed bookings...</p>;
@@ -73,10 +122,11 @@ export default function ClientCheckoutPanel() {
     <section className="ho-panel">
       <h2>Online Payments</h2>
       <p>PayMongo test payments</p>
-      <button className="ho-button-secondary" onClick={() => setRefresh(value => value + 1)}>Refresh payment status</button>
+      <button className="ho-button-secondary" disabled={busy} onClick={() => load(true)}>Refresh payment status</button>
+      {notice && <p role="status" className="ho-success">{notice}</p>}
 
       {error && (
-        <p role="alert" style={{ color: "#b91c1c" }}>
+        <p role="alert" className="ho-error">
           {error}
         </p>
       )}
@@ -84,26 +134,27 @@ export default function ClientCheckoutPanel() {
       <div className="ho-table-wrap"><table className="ho-data-table"><caption className="ho-sr-only">Client payment records</caption><thead><tr><th scope="col">Request</th><th scope="col">Description</th><th scope="col">Amount</th><th scope="col">Completed</th><th scope="col">Payment status</th><th scope="col" className="ho-cell-actions">Action</th></tr></thead><tbody>{bookings.map((booking) => {
         const status = booking.payment_status || "Pending";
         const isPaid = status === "Paid";
+        const isRefunded = status === "Refunded";
         const isProcessing = status === "Processing";
 
         return (
           <tr key={booking.request_id}>
-            <td>Service Request #{booking.request_id}</td><td>{booking.job_description}</td><td>₱{Number(booking.total_amount).toFixed(2)}</td><td>{booking.completed_at?new Date(booking.completed_at.includes('T')?booking.completed_at:booking.completed_at.replace(' ','T')+'Z').toLocaleDateString():'—'}</td><td><StatusBadge value={status}/></td><td className="ho-cell-actions">
+            <td>Service Request #{booking.request_id}</td><td>{booking.job_description}</td><td>₱{Number(booking.total_amount).toFixed(2)}</td><td>{booking.completed_at?new Date(booking.completed_at.includes('T')?booking.completed_at:booking.completed_at.replace(' ','T')+'Z').toLocaleDateString():'—'}</td><td><StatusBadge value={status}/>{isProcessing&&<small>Checkout opened; payment is not yet confirmed.</small>}</td><td className="ho-cell-actions">
             {booking.payment_method === 'cash' ? <span>Historical cash record</span> : isPaid ? (
               <span>Payment completed</span>
-            ) : isProcessing ? (
-              <button
-                onClick={() => handlePayment(booking.request_id)}
-                disabled={payingId !== null}
+            ) : isRefunded ? <span>Payment refunded</span> : isProcessing ? (
+              <div className="ho-table-actions"><button className="ho-button-secondary" disabled={busy} onClick={()=>checkPayment(booking)}>{checkingId===booking.request_id?'Checking…':'Check payment status'}</button><button
+                onClick={() => handlePayment(booking)}
+                disabled={busy}
               >
                 {payingId === booking.request_id
                   ? "Opening checkout..."
                   : "Resume PayMongo Checkout"}
-              </button>
+              </button></div>
             ) : (
               <button
-                onClick={() => handlePayment(booking.request_id)}
-                disabled={payingId !== null}
+                onClick={() => handlePayment(booking)}
+                disabled={busy}
               >
                 {payingId === booking.request_id
                   ? "Opening checkout..."
@@ -113,7 +164,7 @@ export default function ClientCheckoutPanel() {
           </tr>
         );
       })}{!bookings.length&&<tr><td colSpan={6} className="ho-table-empty">No completed bookings available for payment.</td></tr>}</tbody></table></div>
-      <nav className="ho-pagination" aria-label="Payments pagination"><button className="ho-button-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page}</span><button className="ho-button-secondary" disabled={!hasNext} onClick={() => setPage(page + 1)}>Next</button></nav>
+      <nav className="ho-pagination" aria-label="Payments pagination"><button className="ho-button-secondary" disabled={page <= 1||busy} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page}</span><button className="ho-button-secondary" disabled={!hasNext||busy} onClick={() => setPage(page + 1)}>Next</button></nav>
     </section>
   );
 }

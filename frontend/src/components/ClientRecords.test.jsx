@@ -35,7 +35,7 @@ test('a completed request can still be reviewed from its table row',async()=>{
 
 test('payment table keeps checkout actions separate from confirmed and historical payments',async()=>{
   api.get.mockResolvedValue({data:page([{request_id:1,total_amount:500,payment_status:'Processing',job_description:'Repair'},{request_id:2,total_amount:700,payment_status:'Paid',job_description:'Painting'},{request_id:3,total_amount:300,payment_method:'cash',payment_status:'Pending',job_description:'Historical job'}])});
-  api.post.mockRejectedValue({response:{data:{message:'Checkout unavailable'}}});
+  api.post.mockImplementation(url=>url.endsWith('/payment-status')?Promise.resolve({data:{payment_status:'Processing'}}):Promise.reject({response:{data:{message:'Checkout unavailable'}}}));
   render(<ClientCheckoutPanel/>);const table=await screen.findByRole('table',{name:'Client payment records'});
   expect(within(table).getAllByRole('row')).toHaveLength(4);expect(within(table).getByText('Payment completed')).toBeInTheDocument();expect(within(table).getByText('Historical cash record')).toBeInTheDocument();
   fireEvent.click(within(table).getByRole('button',{name:'Resume PayMongo Checkout'}));

@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import PortalModal from './PortalModal';
+import { useAppearance } from './AppearanceProvider';
 
 export function locationPoint(value){
   if(value?.latitude==null||value?.longitude==null||value.latitude===''||value.longitude==='')return null;
@@ -10,6 +11,10 @@ export function locationPoint(value){
 }
 
 export default function LocationPickerModal({value,onConfirm,onClose}){
+  const { palette } = useAppearance();
+  const markerColors = useRef(palette);
+  markerColors.current = palette;
+  useEffect(() => { marker.current?.setStyle({ color:palette.primary, fillColor:palette.accent }); }, [palette]);
   const initial=useRef(locationPoint(value)),[point,setPoint]=useState(initial.current),[locating,setLocating]=useState(false),[error,setError]=useState('');
   const container=useRef(null),map=useRef(null),marker=useRef(null),geolocationVersion=useRef(0),choose=useRef(null);
   useEffect(()=>{
@@ -23,11 +28,11 @@ export default function LocationPickerModal({value,onConfirm,onClose}){
       if(!selected)return;
       geolocationVersion.current++;setLocating(false);setError('');setPoint(selected);
       if(marker.current)marker.current.setLatLng([selected.latitude,selected.longitude]);
-      else marker.current=L.circleMarker([selected.latitude,selected.longitude],{radius:10,color:'#087d71',weight:3,fillColor:'#36c2a0',fillOpacity:0.85}).addTo(instance);
+      else marker.current=L.circleMarker([selected.latitude,selected.longitude],{radius:10,color:markerColors.current.primary,weight:3,fillColor:markerColors.current.accent,fillOpacity:0.85}).addTo(instance);
       if(recenter)instance.setView([selected.latitude,selected.longitude],Math.max(instance.getZoom(),16));
     }
     choose.current=select;
-    if(initial.current)marker.current=L.circleMarker(center,{radius:10,color:'#087d71',weight:3,fillColor:'#36c2a0',fillOpacity:0.85}).addTo(instance);
+    if(initial.current)marker.current=L.circleMarker(center,{radius:10,color:markerColors.current.primary,weight:3,fillColor:markerColors.current.accent,fillOpacity:0.85}).addTo(instance);
     instance.on('click',event=>select(event.latlng));
     const resize=()=>instance.invalidateSize();
     const timer=setTimeout(resize,100);

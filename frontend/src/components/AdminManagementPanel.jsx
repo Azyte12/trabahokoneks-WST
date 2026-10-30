@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import api from '../api/axios';
 import PortalModal from './PortalModal';
 import {StatusBadge} from './AdminVerificationPanel';
+import AppearanceSettings from './AppearanceSettings';
 
 const errorText = e => {
   const errors = e.response?.data?.errors;
@@ -23,6 +24,7 @@ export default function AdminManagementPanel({ section }) {
   const [search, setSearch] = useState(''), [query, setQuery] = useState(''), [status, setStatus] = useState('');
   const [editing, setEditing] = useState(null), [form, setForm] = useState(emptyCategory), [ranking, setRanking] = useState(null);
   const [account,setAccount]=useState(null),[categoryOpen,setCategoryOpen]=useState(false);
+  const [settingsModal, setSettingsModal] = useState(null), [appearanceBusy, setAppearanceBusy] = useState(false);
   const load = useCallback(async (signal) => {
     const endpoint = settings ? '/api/admin/settings' : accounts ? '/api/admin/accounts' : '/api/v1/skill-categories';
     const response = await api.get(endpoint, { signal, params: { page, search: query, status: status || undefined, role: section === 'Worker accounts' ? 'worker' : 'client' } });
@@ -57,10 +59,20 @@ export default function AdminManagementPanel({ section }) {
       <label><input type="checkbox" checked={form.is_active} onChange={e => setForm({ ...form, is_active: e.target.checked })} />Active</label>
       <label>Reason<input required minLength={5} maxLength={1000} value={form.reason} onChange={e => setForm({ ...form, reason: e.target.value })} /></label><button disabled={busy}>Save category</button>
     </form></PortalModal>}</>}
-    {settings && ranking && <><form className="ho-card ho-form" onSubmit={e => { e.preventDefault(); save(() => api.put('/api/admin/settings', { ...Object.fromEntries(weights.map(([key]) => [key, Number(ranking[key])])), reason: ranking.reason })); }}>
+    {settings && <><div className="ho-table-wrap"><table className="ho-data-table settings-table"><caption className="ho-sr-only">System settings</caption><thead><tr><th scope="col">Setting</th><th scope="col">Details</th><th scope="col" className="ho-cell-actions">Action</th></tr></thead><tbody>
+      <tr><td><strong>Appearance</strong></td><td>System colors for the landing page and all portals.</td><td className="ho-cell-actions"><button className="ho-button-secondary" onClick={() => { setError(''); setSettingsModal('appearance'); }}>Edit appearance</button></td></tr>
+      <tr><td><strong>Worker ranking</strong></td><td>Rating, distance, completed jobs, and experience weights.</td><td className="ho-cell-actions"><button className="ho-button-secondary" disabled={busy || !ranking} onClick={() => { setError(''); setRanking({ ...ranking, reason:'' }); setSettingsModal('ranking'); }}>Edit ranking</button></td></tr>
+      <tr><td><strong>Payments</strong></td><td>PayMongo test checkout configuration.</td><td className="ho-cell-actions"><button className="ho-button-secondary" disabled={busy || !data?.payments} onClick={() => setSettingsModal('payments')}>View payment settings</button></td></tr>
+    </tbody></table></div>
+    {settingsModal && <PortalModal title={{ ranking:'Worker ranking', appearance:'Appearance', payments:'Payment settings' }[settingsModal]} busy={busy || appearanceBusy} onClose={() => setSettingsModal(null)}>
+      {error && <p role="alert" className="ho-error">{error}</p>}
+      {settingsModal === 'appearance' && <AppearanceSettings onBusyChange={setAppearanceBusy} onSaved={text => { setNotice(text); setSettingsModal(null); }} />}
+      {settingsModal === 'ranking' && ranking && <form className="ho-form" onSubmit={async e => { e.preventDefault(); if (await save(() => api.put('/api/admin/settings', { ...Object.fromEntries(weights.map(([key]) => [key, Number(ranking[key])])), reason: ranking.reason }))) setSettingsModal(null); }}>
       <h3>Worker ranking</h3>{weights.map(([key, label]) => <label key={key}>{label} weight (%)<input required type="number" min="0" max="100" step="0.01" value={ranking[key]} onChange={e => setRanking({ ...ranking, [key]: e.target.value })} /></label>)}
       <p>Total: {weights.reduce((sum, [key]) => sum + Number(ranking[key]), 0).toFixed(2)}%</p><label>Reason<input required minLength={5} maxLength={1000} value={ranking.reason} onChange={e => setRanking({ ...ranking, reason: e.target.value })} /></label><button disabled={busy}>Save ranking settings</button>
-    </form><article className="ho-card"><h3>Payments</h3><p>PayMongo test mode · {data.payments.configured && data.payments.webhook_configured ? 'Configured' : 'Configuration required'}</p></article></>}
+    </form>}
+    {settingsModal === 'payments' && <dl><dt>Mode</dt><dd>PayMongo test mode</dd><dt>Checkout</dt><dd>{data.payments.configured ? 'Configured' : 'Configuration required'}</dd><dt>Webhook signature verification</dt><dd>{data.payments.webhook_configured ? 'Configured' : 'Configuration required'}</dd></dl>}
+    </PortalModal>}</>}
     {!settings && <nav className="ho-pagination" aria-label="Admin records pagination"><span>{data?.from||0}–{data?.to||0} of {data?.total||0}</span><button className="ho-button-secondary" disabled={page <= 1 || busy} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page} of {data?.last_page||1}</span><button className="ho-button-secondary" disabled={!data?.next_page_url || busy} onClick={() => setPage(page + 1)}>Next</button></nav>}
   </section>;
 }

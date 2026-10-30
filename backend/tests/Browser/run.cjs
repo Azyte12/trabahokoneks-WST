@@ -214,6 +214,49 @@ async function checkLayouts() {
   await navigate('/admin/settings');await text('Worker ranking');if(await evaluate('document.documentElement.scrollWidth>window.innerWidth'))throw new Error('Settings mobile layout overflows');
   const styled=await evaluate(`Array.from(document.querySelectorAll('.ho-panel button')).every(button=>parseFloat(getComputedStyle(button).borderRadius)>=8&&parseFloat(getComputedStyle(button).minHeight)>=40)`);if(!styled)throw new Error('Portal buttons are missing shared styles');pass('Mobile layout, button styling and card spacing');
 }
+async function checkSettings() {
+  await navigate('/');await text('A helping hand,');
+  const landingShot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'landing-desktop.png'),Buffer.from(landingShot.data,'base64'));
+  if(await evaluate(`document.querySelectorAll('a[href="/register"]').length!==1||Boolean(document.querySelector('input[type=password]'))`))throw new Error('Landing page duplicates registration or contains login fields');
+  await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await sleep(200);
+  if(await evaluate('document.documentElement.scrollWidth>window.innerWidth'))throw new Error('Landing overflows on mobile');
+  await navigate('/login');await text('Welcome back');
+  if(await evaluate(`document.querySelectorAll('a[href="/register"]').length!==1`))throw new Error('Login duplicates registration');
+  await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  pass('Separate landing and login pages, single registration link, mobile landing');
+  const pictureFile=path.join(temp,'avatar.png');fs.writeFileSync(pictureFile,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64'));
+  for(const role of ['worker','client','admin']){
+    await login(role);await navigate('/'+role+'/settings');await text('Profile details');await click('Edit profile');await label('Contact number','09999999999');await click('Save profile');await text('Profile updated');
+    if(await evaluate(`Boolean(document.querySelector('[role=dialog]'))`))throw new Error('Profile dialog did not close');
+    await click('Change picture');const dom=await command('DOM.getDocument');const input=await command('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'input[type=file]'});
+    await command('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[pictureFile]});await click('Save picture');await text('Profile picture updated.');
+    await until(()=>evaluate(`(()=>{const img=document.querySelector('.profile-avatar-link img');return img?.complete&&img.naturalWidth>0;})()`),'Authenticated avatar image did not load for '+role).catch(async error=>{const detail=await evaluate(`(async()=>{const profile=await(await fetch('http://localhost:8000/api/account/profile',{credentials:'include',headers:{Accept:'application/json'}})).json();const result=await fetch(profile.user.avatar_url,{credentials:'include'});return {url:profile.user.avatar_url,status:result.status,type:result.headers.get('Content-Type'),body:(await result.text()).slice(0,180)};})()`);throw new Error(error.message+': '+JSON.stringify(detail));});
+    await command('Page.reload');await text('Profile details');await until(()=>evaluate(`Boolean(document.querySelector('.profile-avatar img'))`),'Picture did not persist after reload');
+    if(role==='client'){
+      await click('Edit address');await text('Default service address');await label('Street / address','Browser Street');await label('Barangay','Poblacion');await label('Latitude','12.75');await label('Longitude','121.49');await click('Save service address');await text('Service address saved.');
+    }
+    await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await sleep(150);
+    if(await evaluate(`document.documentElement.scrollWidth>window.innerWidth||Boolean(document.querySelector('.ho-card'))`))throw new Error('Settings overflow or still use cards for '+role);
+    await click('Edit profile');if(await evaluate(`document.querySelector('[role=dialog]').getBoundingClientRect().right>window.innerWidth`))throw new Error('Profile modal overflows');await click('Close');
+    await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+    if(role==='worker'){await click('Change picture');await click('Remove picture');await text('Profile picture removed.');await until(()=>evaluate(`!document.querySelector('.profile-avatar-link img')`),'Avatar did not revert to initials');}
+    pass(role+' profile editing, authenticated photo upload, persistence, table and mobile modal');
+  }
+  await click('Edit appearance');await label('Primary','#6543ab');await label('Page background','#eef2ff');
+  const preview=await evaluate(`({global:getComputedStyle(document.documentElement).getPropertyValue('--theme-primary').trim(),local:document.querySelector('.palette-preview').style.getPropertyValue('--theme-primary')})`);
+  if(preview.global!=='#087f76'||preview.local!=='#6543ab')throw new Error('Appearance preview changed the global palette');
+  await click('Close');if(await evaluate(`getComputedStyle(document.documentElement).getPropertyValue('--theme-primary').trim()!=='#087f76'`))throw new Error('Cancel applied appearance');
+  await click('Edit appearance');await label('Primary','#6543ab');await label('Page background','#eef2ff');await label('Reason','Update the isolated browser theme');await click('Save system colors');await text('System colors saved.');await until(()=>evaluate(`!document.querySelector('[role=dialog]')`),'Appearance save did not close the dialog');
+  await until(()=>evaluate(`getComputedStyle(document.documentElement).getPropertyValue('--theme-primary').trim()==='#6543ab'`),'Saved palette did not apply');
+  await click('Edit appearance');await label('Tables and forms','#202530');await label('Page background','#151820');await label('Main text','#f4f6fc');await label('Secondary text','#b7c0d0');await label('Reason','Verify a readable dark palette');await click('Save system colors');await text('System colors saved.');await until(()=>evaluate(`!document.querySelector('[role=dialog]')&&getComputedStyle(document.querySelector('.hp-shell')).backgroundColor==='rgb(21, 24, 32)'`),'Dark appearance did not finish applying');
+  const shot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'admin-settings-dark.png'),Buffer.from(shot.data,'base64'));
+  await login('client');await navigate('/client/settings');await text('Profile details');
+  if(await evaluate(`getComputedStyle(document.documentElement).getPropertyValue('--theme-primary').trim()!=='#6543ab'||getComputedStyle(document.querySelector('.hc-shell')).backgroundColor!=='rgb(21, 24, 32)'`))throw new Error('Palette did not reach Client dashboard');
+  await login('worker');await navigate('/worker/settings');await text('Profile details');
+  if(await evaluate(`getComputedStyle(document.querySelector('.hp-shell')).backgroundColor!=='rgb(21, 24, 32)'`))throw new Error('Palette did not reach Worker dashboard');
+  pass('Admin palette preview, cancellation, persistent light and dark colors across all dashboards');
+  console.log('Settings browser acceptance passed. Screenshot: '+path.join(temp,'admin-settings-dark.png'));
+}
 (async () => {
   try {
     await until(async () => (await fetch('http://127.0.0.1:' + backendPort + '/up')).ok, 'Isolated backend did not start');
@@ -242,6 +285,7 @@ async function checkLayouts() {
     await command('Network.enable');
     await command('Emulation.setDeviceMetricsOverride', {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
     await command('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:8000/*' }] });
+    if(process.argv.includes('--settings-only')){await checkSettings();return;}
     await checkJwt();
     await checkApiErrors();
     if(process.argv.includes('--resources-only')){await checkManagedResources();console.log('Managed resource browser acceptance passed.');return;}
@@ -278,7 +322,7 @@ async function checkLayouts() {
     await until(()=>evaluate(`!document.querySelector('[role=dialog]')&&Boolean(document.querySelector('[data-status="Verified"]'))`),'Combined approval did not update the Worker table');pass('Single approval verifies profile and all documents');
     if(process.argv.includes('--verification-only')){console.log('Unified verification acceptance passed. Screenshot: '+path.join(temp,'worker-review-modal.png'));return;}
     await navigate('/admin/rates');await click('Add service category'); await label('Category name', 'Gardening'); await label('Reason', 'Add local service category'); await click('Save category'); await text('Category saved.');
-    await navigate('/admin/settings'); await text('Worker ranking'); await label('Reason', 'Confirm ranking priorities'); await click('Save ranking settings'); await text('Ranking settings saved.'); pass('Admin category and ranking management');
+    await navigate('/admin/settings'); await text('Worker ranking'); await click('Edit ranking'); await label('Reason', 'Confirm ranking priorities'); await click('Save ranking settings'); await text('Ranking settings saved.'); pass('Admin category and ranking management');
     await navigate('/admin/clients'); await text('Browser Client');await click('Manage'); await label('Account status', 'suspended'); await label('Reason', 'Account under review'); await click('Save account status'); await text('Account status saved.');
     await until(()=>evaluate(`Boolean(document.querySelector('[data-status="suspended"]'))`),'Account suspension did not persist');
     await click('Manage');await label('Account status', 'active'); await label('Reason', 'Account review complete'); await click('Save account status'); await text('Account status saved.');
@@ -300,7 +344,12 @@ async function checkLayouts() {
     await navigate('/client/messages'); await click('Open messages'); await label('Message', 'Thank you for the service'); await click('Send message'); await text('Thank you for the service');
     await navigate('/client/support'); await label('Request number','1');await label('Description','Please review this service invoice.');await click('Submit report');await text('Report submitted.');
     await navigate('/client/payments'); await text('Service Request #1'); await text('700.00');if(!await evaluate(`Boolean(document.querySelector('table'))`))throw new Error('Client payment records are not tabular'); pass('Client tables, review, messaging and agreed payment amount');
-    await login('worker'); await navigate('/worker/reviews'); await text('5/5'); await navigate('/worker/messages'); await click('Open messages'); await text('Thank you for the service'); pass('Worker reviews and booking messages');
+    await login('worker'); await navigate('/worker/reviews'); await text('5/5'); await navigate('/worker/messages'); await text('1 unread'); await click('Open messages'); await text('Thank you for the service');
+    await until(()=>evaluate(`(async()=>{const response=await fetch('http://localhost:8000/api/conversations',{credentials:'include',headers:{Accept:'application/json'}});const data=await response.json();return response.ok&&Number(data.data[0]?.unread_count)===0;})()`),'Opening the conversation did not acknowledge unread messages');
+    await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await sleep(200);
+    if(await evaluate('document.documentElement.scrollWidth>window.innerWidth'))throw new Error('Messages overflow on mobile');
+    await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+    pass('Worker reviews, inbox previews, unread message acknowledgement and mobile messaging');
     await login('admin'); for (const [route,expected] of [['workers','Browser Worker'], ['clients','Browser Client'], ['disputes','Report #1'], ['payments','No records found.'], ['audit-logs','worker_verification'], ['notifications','Worker document ready for review']]) { await navigate('/admin/' + route);await text(expected); if(await evaluate('Boolean(document.querySelector(".ho-error"))'))throw new Error('Admin page error: '+route); }
     await navigate('/admin/disputes');await text('Report #1');await click('Review');await label('Report decision','Resolved');await label('Review notes','Reviewed with both parties.');await click('Save report decision');await text('Decision saved and reporter notified.');pass('Admin reports, payments, audit logs and notifications');
     await checkLayouts();

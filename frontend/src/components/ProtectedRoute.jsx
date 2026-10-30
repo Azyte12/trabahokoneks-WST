@@ -27,10 +27,12 @@ function ProtectedRoute({ children, allowedRoles }) {
     const focus = () => { if(document.visibilityState === 'visible') refresh(); };
     refresh();
     window.addEventListener('focus', focus);
+    window.addEventListener('hanaply:profile-updated', refresh);
     document.addEventListener('visibilitychange', focus);
     return () => {
       controller.abort();
       window.removeEventListener('focus', focus);
+      window.removeEventListener('hanaply:profile-updated', refresh);
       document.removeEventListener('visibilitychange', focus);
     };
   }, []);

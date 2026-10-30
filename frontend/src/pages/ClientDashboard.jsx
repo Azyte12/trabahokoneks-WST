@@ -1,5 +1,7 @@
+import ProfileAvatar from '../components/ProfileAvatar';
+import { SessionUserContext } from '../components/ProtectedRoute';
 import OperationsPanel from '../components/OperationsPanel';
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import ClientCheckoutPanel from "../components/ClientCheckoutPanel";
 import ClientBookingDialog from '../components/ClientBookingDialog';
@@ -17,6 +19,7 @@ const SidebarItem = ({ icon, label, active, onClick }) => (
 
 export default function ClientDashboard() {
   const navigate = useNavigate();
+  const user = useContext(SessionUserContext);
   const { section: routeSection } = useParams();
   const destinations = {"Find workers":"dashboard","My requests":"requests","Messages":"messages","Saved workers":"saved","Payments":"payments","Settings":"settings","Notifications":"notifications","Support":"support"};
   const currentSection = Object.entries(destinations).find(([,slug]) => slug === (routeSection || "dashboard"))?.[0] || "Find workers";
@@ -109,7 +112,7 @@ export default function ClientDashboard() {
       <header className="hc-topbar">
         <div className="hc-brand"><span className="hc-logo" aria-hidden="true">🔧</span><span><strong>Hanaply</strong><small>SERVICE NETWORK</small></span></div>
         <div className="hc-crumb">Bongabong, Oriental Mindoro <span>/</span> Find skilled workers</div>
-        <div className="hc-account"><button type="button" className="hc-icon-btn" onClick={() => goDemo("Notifications")} aria-label="Notifications">♧</button><span className="hc-avatar">C</span><span className="hc-account-text">Client portal</span><button type="button" className="hc-menu-btn" onClick={() => setMenuOpen(v => !v)} aria-expanded={menuOpen}>☰</button></div>
+        <div className="hc-account"><button type="button" className="hc-icon-btn" onClick={() => goDemo("Notifications")} aria-label="Notifications">♧</button><button className="profile-avatar-link" aria-label="Open account settings" onClick={() => goDemo("Settings")}><ProfileAvatar user={user} /></button><span className="hc-account-text">Client portal</span><button type="button" className="hc-menu-btn" onClick={() => setMenuOpen(v => !v)} aria-expanded={menuOpen}>☰</button></div>
       </header>
       <div className="hc-location-strip">Bongabong, Oriental Mindoro <span>Client portal</span></div>
       <aside className={`hc-sidebar ${menuOpen ? "hc-sidebar-open" : ""}`}>
@@ -148,14 +151,13 @@ export default function ClientDashboard() {
             <div className="hc-worker-list">
               {!loadingWorkers && !workerError && pagedWorkers.map(w => {
                 const name = w.full_name || "Unnamed worker";
-                const initials = name.trim().split(/\s+/).slice(0, 2).map(p => p[0]).join("").toUpperCase();
                 const skills = (w.skills || []).map(item => item.category_name);
                 const isSaved = saved.includes(w.worker_id);
                 const available = Boolean(Number(w.is_available));
                 return (
                   <article key={w.worker_id} className="hc-worker-card">
                     <div className="hc-worker-heading">
-                      <div className="hc-worker-avatar hc-mint">{initials}</div>
+                      <ProfileAvatar user={w} />
                       <div>
                         <h2>{name}</h2>
                         <p>{skills.length ? skills.join(" · ") : "No skills listed"}</p>

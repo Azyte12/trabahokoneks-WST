@@ -3,10 +3,12 @@
 use App\Http\Controllers\Api\AccountPaymentController;
 use App\Http\Controllers\Api\AdminManagementController;
 use App\Http\Controllers\Api\AdminVerificationController;
+use App\Http\Controllers\Api\AppearanceController;
 use App\Http\Controllers\Api\CommunicationController;
 use App\Http\Controllers\Api\OperationsController;
 use App\Http\Controllers\Api\PaymongoController;
 use App\Http\Controllers\Api\PortalController;
+use App\Http\Controllers\Api\ProfilePhotoController;
 use App\Http\Controllers\Api\QuotationController;
 use App\Http\Controllers\Api\WorkerController;
 use App\Http\Controllers\Api\WorkerOnboardingController;
@@ -15,6 +17,8 @@ use App\Http\Controllers\SkillCategoryController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/appearance', [AppearanceController::class, 'show']);
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -32,6 +36,10 @@ Route::middleware(['auth:sanctum', 'active'])->get(
 );
 
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
+    Route::post('/account/photo', [ProfilePhotoController::class, 'store'])->middleware('throttle:20,1');
+    Route::delete('/account/photo', [ProfilePhotoController::class, 'destroy']);
+    Route::get('/profile-photos/{user}', [ProfilePhotoController::class, 'show'])->whereNumber('user')->name('profile-photos.show');
+    Route::put('/admin/appearance', [AppearanceController::class, 'update']);
     Route::apiResource('skill-categories', SkillCategoryController::class)
         ->only(['index', 'show'])->parameters(['skill-categories' => 'skillCategory']);
     Route::get('/admin/accounts', [AdminManagementController::class, 'accounts']);
@@ -57,8 +65,9 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::post('/reports', [PortalController::class, 'report'])->middleware('throttle:10,1');
     Route::patch('/admin/reports/{reportId}', [PortalController::class, 'resolveReport']);
     Route::get('/conversations', [CommunicationController::class, 'conversations']);
-    Route::get('/requests/{requestId}/messages', [CommunicationController::class, 'messages']);
-    Route::post('/requests/{requestId}/messages', [CommunicationController::class, 'send'])->middleware('throttle:30,1');
+    Route::get('/requests/{requestId}/messages', [CommunicationController::class, 'messages'])->whereNumber('requestId');
+    Route::patch('/requests/{requestId}/messages/read', [CommunicationController::class, 'readMessages'])->whereNumber('requestId');
+    Route::post('/requests/{requestId}/messages', [CommunicationController::class, 'send'])->whereNumber('requestId')->middleware('throttle:30,1');
     Route::get('/notifications', [CommunicationController::class, 'notifications']);
     Route::patch('/notifications/read-all', [CommunicationController::class, 'readAll']);
     Route::patch('/notifications/{notificationId}/read', [CommunicationController::class, 'markRead']);
@@ -86,6 +95,8 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/worker/payments', [AccountPaymentController::class, 'workerPayments']);
     Route::get('/admin/document-metadata', [AccountPaymentController::class, 'adminDocuments']);
     Route::post('/client/requests/{requestId}/checkout', [PaymongoController::class, 'checkout'])->middleware(['auth:sanctum', 'active']);
+    Route::post('/client/requests/{requestId}/payment-status', [PaymongoController::class, 'refreshPayment'])
+        ->whereNumber('requestId')->middleware('throttle:30,1,payment-status-');
 });
 
 Route::post('/webhooks/paymongo', [PaymongoController::class, 'webhook']);

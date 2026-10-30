@@ -84,7 +84,8 @@ test('Account profile saves only account fields instead of blank Worker rate fie
   api.get.mockImplementation(url=>Promise.resolve({data:url==='/api/account/profile'?{user:{full_name:'Test Client',contact_number:'09123456789'},worker:null}:{location:null}}));
   api.patch.mockResolvedValue({data:{message:'Profile updated'}});
   render(<AccountPaymentsPanel role="client" section="Settings" />);
-  await screen.findByDisplayValue('Test Client');
+  await screen.findByText('Test Client');
+  fireEvent.click(screen.getByRole('button',{name:'Edit profile'}));
   fireEvent.click(screen.getByRole('button',{name:'Save profile'}));
   await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/account/profile',{full_name:'Test Client',contact_number:'09123456789'}));
 });
@@ -95,6 +96,8 @@ test('a cancelled initial ranking load cannot clear an Admin’s edits', async (
   api.get.mockImplementationOnce(()=>new Promise(resolve=>{resolveStale=resolve;})).mockResolvedValue({data:settings});
   render(<StrictMode><AdminManagementPanel section="System settings" /></StrictMode>);
   await screen.findByText('Worker ranking');
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Edit ranking'})).toBeEnabled());
+  fireEvent.click(screen.getByRole('button',{name:'Edit ranking'}));
   fireEvent.change(screen.getByLabelText('Reason'),{target:{value:'Keep this reason'}});
   resolveStale({data:settings});
   await waitFor(()=>expect(screen.getByLabelText('Reason')).toHaveValue('Keep this reason'));

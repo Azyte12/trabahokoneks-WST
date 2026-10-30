@@ -63,10 +63,20 @@ class User extends Authenticatable implements JWTSubject
     ];
 
     protected $hidden = [
+        'profile_photo_path',
         'password_hash',
         'remember_token',
         'api_token_version',
     ];
+
+    protected $appends = ['avatar_url'];
+
+    public function getAvatarUrlAttribute(): ?string
+    {
+        return $this->profile_photo_path
+            ? route('profile-photos.show', ['user' => $this->user_id, 'v' => substr(hash('sha256', $this->profile_photo_path), 0, 16)])
+            : null;
+    }
 
     protected function casts(): array
     {

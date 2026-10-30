@@ -5,6 +5,8 @@ import ClientDashboard from "./pages/ClientDashboard";
 import WorkerDashboard from "./pages/WorkerDashboard";
 import AdminDashboard from "./pages/AdminDashboard";
 import ProtectedRoute from "./components/ProtectedRoute";
+import Landing from './pages/Landing';
+import AppearanceProvider from './components/AppearanceProvider';
 
 const protectedPage = (role, Page) => (
   <ProtectedRoute allowedRoles={[role]}>
@@ -14,9 +16,9 @@ const protectedPage = (role, Page) => (
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <AppearanceProvider><BrowserRouter>
       <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
 
@@ -31,6 +33,6 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
-    </BrowserRouter>
+    </BrowserRouter></AppearanceProvider>
   );
 }

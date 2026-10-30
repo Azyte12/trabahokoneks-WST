@@ -89,7 +89,7 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
   if (role === 'admin' && section === 'System settings') return <><AdminManagementPanel section={section}/><AccountPaymentsPanel role={role} section="Account details"/></>;
   if (role === 'worker' && section === 'Calendar') return <WorkerCalendarPanel />;
   if (['Reviews','Jobs & disputes','Support'].includes(section) || (role==='admin' && section==='Payments')) return <PortalRecordsPanel key={section} section={section}/>;
-  if (role === 'worker' && specialProfile) return <><WorkerOnboardingPanel /><AccountPaymentsPanel role={role} section="Account details"/></>;
+  if (role === 'worker' && specialProfile && section !== 'Settings') return <WorkerOnboardingPanel />;
   if (role==='admin' && (section==='Worker verification'||specialDocs)) return <AdminVerificationPanel />;
   if (specialProfile || specialPayments) return <AccountPaymentsPanel role={role} section={section}/>;
   if (!supported) return <section className="ho-card"><h2>Page not found</h2></section>;

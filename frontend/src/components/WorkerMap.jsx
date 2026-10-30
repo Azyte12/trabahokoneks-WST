@@ -1,8 +1,10 @@
 import { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { useAppearance } from './AppearanceProvider';
 
 export default function WorkerMap({ workers, origin }) {
+  const { palette } = useAppearance();
   const mapElement = useRef(null);
   const mapInstance = useRef(null);
   const layer = useRef(null);
@@ -32,7 +34,7 @@ export default function WorkerMap({ workers, origin }) {
     if (!map || !markers) return;
     markers.clearLayers();
     const center = [origin?.latitude ?? 12.75, origin?.longitude ?? 121.49];
-    const originMarker = L.circleMarker(center, { radius: 8, color: "#0f766e", fillOpacity: 0.9 })
+    const originMarker = L.circleMarker(center, { radius: 8, color: palette.primary, fillOpacity: 0.9 })
       .bindTooltip(origin?.label || "Bongabong reference point").addTo(markers);
     const bounds = [originMarker.getLatLng()];
     for (const w of workers) {
@@ -48,15 +50,15 @@ export default function WorkerMap({ workers, origin }) {
       popup.append(title, details);
       const marker = L.circleMarker([lat, lng], {
         radius: 9,
-        color: w.is_available ? "#15803d" : "#64748b",
-        fillColor: w.is_available ? "#22c55e" : "#94a3b8",
+        color: w.is_available ? palette.success : palette.muted,
+        fillColor: w.is_available ? palette.success : palette.muted,
         fillOpacity: 0.85
       }).bindPopup(popup).addTo(markers);
       bounds.push(marker.getLatLng());
     }
     map.fitBounds(L.latLngBounds(bounds).pad(0.15), { maxZoom: 14 });
     setTimeout(() => map.invalidateSize(), 0);
-  }, [workers, origin]);
+  }, [workers, origin, palette]);
 
   return <div ref={mapElement} style={{ height: "100%", minHeight: 400, width: "100%" }} aria-label="Interactive map of worker locations" />;
 }
