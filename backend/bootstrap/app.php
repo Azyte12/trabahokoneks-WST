@@ -20,6 +20,8 @@ return Application::configure(basePath: dirname(__DIR__))
         then: function (): void {
             Route::middleware('api')->prefix('api/v1')->name('api.v1.')
                 ->group(base_path('routes/api_v1.php'));
+            Route::middleware('api')->prefix('api/mobile/v1')->name('api.mobile.v1.')
+                ->group(base_path('routes/api_mobile.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

@@ -4,6 +4,7 @@ import PortalModal from './PortalModal';
 import ProfileAvatar from './ProfileAvatar';
 import AccountSecurityPanel from './AccountSecurityPanel';
 import ClientAddressPanel from './ClientAddressPanel';
+import PayoutAccountSettings from './PayoutAccountSettings';
 
 const message = e => e.response?.data?.errors ? Object.values(e.response.data.errors).flat().join(' ') : e.response?.data?.message || e.message;
 export default function ProfileSettingsPanel({ role }) {
@@ -35,6 +36,7 @@ export default function ProfileSettingsPanel({ role }) {
       <tr><td><strong>Password</strong></td><td>Change your password and sign out other sessions.</td><td className="ho-cell-actions"><button className="ho-button-secondary" onClick={() => open('password')}>Change password</button></td></tr>
       {role === 'client' && <tr><td><strong>Default service address</strong></td><td>The address used when requesting a worker.</td><td className="ho-cell-actions"><button className="ho-button-secondary" onClick={() => open('address')}>Edit address</button></td></tr>}
     </tbody></table></div>}
+    {role === 'worker' && user && <PayoutAccountSettings fullName={user.full_name} />}
     {modal && <PortalModal title={{ profile:'Edit profile', photo:'Profile picture', password:'Change password', address:'Default service address' }[modal]} busy={busy} onClose={() => setModal(null)}>
       {error && <p role="alert" className="ho-error">{error}</p>}
       {modal === 'profile' && <form className="ho-form" onSubmit={e => { e.preventDefault(); save(() => api.patch('/api/account/profile', form)); }}>

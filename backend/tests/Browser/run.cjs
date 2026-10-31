@@ -11,6 +11,12 @@ const testStorage = path.join(temp, 'storage');
 for (const directory of ['app/private', 'app/public', 'framework/cache/data', 'framework/cache/locks', 'framework/sessions', 'framework/views', 'logs']) fs.mkdirSync(path.join(testStorage, directory), {recursive:true});
 const password = crypto.randomBytes(20).toString('hex');
 const database = path.join(temp, 'database.sqlite');
+const payoutMode = process.argv.includes('--payouts-only');
+const xenditCheckoutMode = process.argv.includes('--xendit-checkout-only');
+const mobileMode = process.argv.includes('--mobile-only');
+const frontendOrigin = mobileMode ? 'http://localhost:8081' : 'http://localhost:3000';
+const mobileEnv = path.resolve(root, '../mobile/.env');
+const apiOrigin = mobileMode ? new URL(process.env.EXPO_PUBLIC_API_URL || (fs.existsSync(mobileEnv) ? fs.readFileSync(mobileEnv, 'utf8').match(/^EXPO_PUBLIC_API_URL\s*=\s*["']?([^\r\n"']+)/m)?.[1]?.trim() : null) || 'http://10.0.2.2:8000').origin : 'http://localhost:8000';
 const backendPort = 18000 + crypto.randomInt(20000);
 fs.writeFileSync(database, '');
 const documentFile = path.join(temp, 'identity.pdf');
@@ -19,11 +25,39 @@ const pdfObjects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 
 let pdf='%PDF-1.4\n';const offsets=[0];for(let i=0;i<pdfObjects.length;i++){offsets.push(Buffer.byteLength(pdf));pdf+=`${i+1} 0 obj\n${pdfObjects[i]}\nendobj\n`;}
 const xref=Buffer.byteLength(pdf);pdf+='xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
 fs.writeFileSync(documentFile,pdf);
-const env = { ...process.env, HANAPLY_BROWSER_TEST: '1', HANAPLY_BROWSER_PASSWORD: password, HANAPLY_BROWSER_PAGINATION:process.argv.includes('--verification-only')?'1':'0', APP_ENV: 'local', APP_DEBUG: 'false', DB_CONNECTION: 'sqlite', DB_DATABASE: database, DB_URL: '', LARAVEL_STORAGE_PATH:testStorage, JWT_SECRET:crypto.randomBytes(64).toString('hex'), SESSION_DRIVER: 'file', SESSION_DOMAIN: 'localhost', SESSION_SECURE_COOKIE: 'false', CACHE_STORE: 'file', PAYMONGO_SECRET_KEY: '', PAYMONGO_WEBHOOK_SECRET: '', PAYMONGO_LIVEMODE: 'false' };
+const env = { ...process.env, HANAPLY_BROWSER_TEST: '1', HANAPLY_BROWSER_PASSWORD: password, HANAPLY_BROWSER_PAYOUTS:payoutMode?'1':'0', HANAPLY_BROWSER_PAGINATION:process.argv.includes('--verification-only')?'1':'0', APP_ENV: 'local', APP_DEBUG: 'false', DB_CONNECTION: 'sqlite', DB_DATABASE: database, DB_URL: '', LARAVEL_STORAGE_PATH:testStorage, JWT_SECRET:crypto.randomBytes(64).toString('hex'), SESSION_DRIVER: 'file', SESSION_DOMAIN: 'localhost', SESSION_SECURE_COOKIE: 'false', CACHE_STORE: 'file', XENDIT_SECRET_KEY:'', XENDIT_WEBHOOK_TOKEN:'', XENDIT_LIVEMODE:'false', XENDIT_PAYOUTS_ENABLED:'false' };
+if(xenditCheckoutMode){env.HANAPLY_BROWSER_CHECKOUT='1';env.HANAPLY_BROWSER_SESSION=process.argv.find(arg=>arg.startsWith('--session-id='))?.slice(13)||'';delete env.XENDIT_SECRET_KEY;delete env.XENDIT_WEBHOOK_TOKEN;}
 const phpFlags = ['-d', 'variables_order=EGPCS'];
+if (mobileMode) env.HANAPLY_BROWSER_MOBILE = '1';
 const fixture = spawnSync('php', [...phpFlags, 'tests/Browser/fixtures.php'], { cwd: root, env, encoding: 'utf8', windowsHide: true });
 if (fixture.status !== 0) throw new Error('Browser fixture setup failed: ' + fixture.stderr + fixture.stdout);
-const server = spawn('php', [...phpFlags, '-S', '127.0.0.1:' + backendPort, path.join(root, 'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')], { cwd: path.join(root, 'public'), env, windowsHide: true, stdio: 'ignore' });
+let backendRouter=path.join(root,'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php');
+if(payoutMode){
+  backendRouter=path.join(temp,'payout-test-router.php');
+  fs.writeFileSync(backendRouter,`<?php
+require ${JSON.stringify(path.join(root,'vendor/autoload.php').replaceAll('\\','/'))};
+$app=require ${JSON.stringify(path.join(root,'bootstrap/app.php').replaceAll('\\','/'))};
+$app->booted(function(){
+  if(getenv('HANAPLY_BROWSER_TEST')!=='1'||config('database.default')!=='sqlite'||!str_contains(config('database.connections.sqlite.database'),'hanaply-browser-'))throw new RuntimeException('Isolated payout fixtures required');
+  config(['xendit.secret_key'=>'xnd_development_browser','xendit.livemode'=>false,'xendit.payouts.enabled'=>true]);
+  Illuminate\\Support\\Facades\\Http::preventStrayRequests();
+  Illuminate\\Support\\Facades\\Http::fake(function($request){
+    $attempt=Illuminate\\Support\\Facades\\DB::table('worker_payout_attempts')->latest('id')->first();
+    if(!$attempt)throw new RuntimeException('No isolated payout attempt');
+    $payout=Illuminate\\Support\\Facades\\DB::table('worker_payouts')->find($attempt->payout_id);
+    $transfer=['payout_id'=>'po-11111111-1111-4111-8111-111111111111','business_id'=>'browser_business',
+      'recipient'=>json_decode(Illuminate\\Support\\Facades\\Crypt::decryptString($attempt->recipient_snapshot),true),
+      'source_currency'=>'PHP','destination_currency'=>'PHP','destination_amount'=>(int)$attempt->amount_centavos,
+      'reference_id'=>$attempt->reference_number,'processor_reference'=>'TESTTRANSFER'.$attempt->id,'status'=>$request->method()==='POST'?'REQUESTED':'SUCCEEDED'];
+    if($request->url()==='https://api.xendit.co/v3/payouts'&&$request->method()==='POST')return Illuminate\\Support\\Facades\\Http::response($transfer,201);
+    if(str_starts_with($request->url(),'https://api.xendit.co/v3/payouts/')&&$request->method()==='GET')return Illuminate\\Support\\Facades\\Http::response($transfer);
+    throw new RuntimeException('Unexpected provider request in isolated browser test');
+  });
+});
+$app->handleRequest(Illuminate\\Http\\Request::capture());
+`);
+}
+const server = spawn('php', [...phpFlags, '-S', '127.0.0.1:' + backendPort, backendRouter], { cwd: path.join(root, 'public'), env, windowsHide: true, stdio: 'ignore' });
 const chromePath = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const profile = path.join(temp, 'chrome');
 const chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
@@ -31,9 +65,10 @@ let socket, seq = 0;
 const pending = new Map();
 const apiRequests = new Map();
 const apiFailures = [];
+const observedApiOrigins = new Set();
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(action, message) { for (let i = 0; i < 100; i++) { try { if (await action()) return; } catch {} await sleep(150); } throw new Error(message); }
-function command(method, params = {}, timeout = 20000) { return new Promise((resolve, reject) => { const id = ++seq; const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP timeout: ' + method)); }, timeout); pending.set(id, { resolve: value => { clearTimeout(timer); resolve(value); }, reject }); socket.send(JSON.stringify({ id, method, params })); }); }
+function command(method, params = {}, timeout = 20000, sessionId) { return new Promise((resolve, reject) => { const id = ++seq; const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP timeout: ' + method)); }, timeout); pending.set(id, { resolve: value => { clearTimeout(timer); resolve(value); }, reject }); socket.send(JSON.stringify({ id, method, params, ...(sessionId ? {sessionId} : {}) })); }); }
 async function evaluate(expression, timeout = 20000) { const value = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, timeout); if (value.exceptionDetails) throw new Error(value.exceptionDetails.exception?.description || 'Browser evaluation failed'); return value.result.value; }
 async function text(value) { await until(() => evaluate(`document.body.innerText.includes(${JSON.stringify(value)})`), 'Missing browser text: ' + value); }
 async function click(name) { await until(() => evaluate(`(()=>{const button=Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()===${JSON.stringify(name)}&&!b.disabled);if(!button)return false;button.click();return true;})()`), 'Missing button: ' + name); }
@@ -47,8 +82,8 @@ async function chooseMapPoint(touch=false){
   return evaluate(`document.querySelector('output[aria-label="Selected map coordinates"]').textContent.split(',').map(Number)`);
 }
 async function navigate(route) {
-  const clicked = await evaluate(`(()=>{const link=Array.from(document.querySelectorAll('a')).find(link=>link.origin==='http://localhost:3000'&&link.pathname===${JSON.stringify(route)});if(!link)return false;link.click();return true;})()`);
-  if (!clicked) await command('Page.navigate', { url: 'http://localhost:3000' + route });
+  const clicked = await evaluate(`(()=>{const link=Array.from(document.querySelectorAll('a')).find(link=>link.origin===${JSON.stringify(frontendOrigin)}&&link.pathname===${JSON.stringify(route)});if(!link)return false;link.click();return true;})()`);
+  if (!clicked) await command('Page.navigate', { url: frontendOrigin + route });
   await until(() => evaluate('document.readyState === "complete"'), 'Page did not load');
 }
 async function login(role) {
@@ -257,6 +292,52 @@ async function checkSettings() {
   pass('Admin palette preview, cancellation, persistent light and dark colors across all dashboards');
   console.log('Settings browser acceptance passed. Screenshot: '+path.join(temp,'admin-settings-dark.png'));
 }
+async function checkXenditCheckout(){
+  await login('client');await navigate('/client/payments');await text('Client payment records');
+  if(!await evaluate("document.body.innerText.includes('Payment completed')")){
+  await click(env.HANAPLY_BROWSER_SESSION ? 'Resume Xendit Checkout' : 'Pay with Xendit');
+  await until(()=>evaluate("['checkout-staging.xendit.co','dev.xen.to'].includes(location.hostname)"),'Xendit sandbox hosted checkout did not open');
+  await text('GCash');
+  await evaluate("Array.from(document.querySelectorAll('span,p,div,label')).find(e=>e.children.length===0&&e.textContent.trim()==='E-Wallet').click()");
+  await click('Pay with GCash');
+  await text('eWallet Test Payment');
+  await until(()=>evaluate("document.readyState==='complete'"),'Sandbox simulator did not finish loading');await sleep(1000);
+  const paymentButton=await evaluate("(()=>{const button=Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Proceed to Pay');const r=button.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()");
+  await command('Input.dispatchMouseEvent',{type:'mousePressed',...paymentButton,button:'left',clickCount:1});
+  await command('Input.dispatchMouseEvent',{type:'mouseReleased',...paymentButton,button:'left',clickCount:1});await sleep(2500);
+  await navigate('/client/payments');
+  }
+  for(let attempt=0;attempt<20;attempt++){
+    if(await evaluate("document.body.innerText.includes('Payment completed')"))break;
+    await sleep(2500);
+    await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Refresh payment status'&&!b.disabled)?.click()");
+  }
+  await text('Payment completed');
+  const confirmed=await evaluate("(async()=>{const r=await fetch('http://localhost:8000/api/client/payments',{credentials:'include',headers:{Accept:'application/json'}});const data=await r.json();return data.data?.some(p=>p.payment_provider==='Xendit'&&p.payment_status==='Paid'&&Number(p.amount)===100);})()");
+  if(!confirmed)throw new Error('Real sandbox checkout was not recorded as a verified PHP 100 Xendit payment');
+  pass('Actual Xendit staging GCash checkout and server-side payment verification record Paid');
+  const shot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'xendit-hosted-checkout.png'),Buffer.from(shot.data,'base64'));
+  console.log('Sandbox checkout screenshot: '+path.join(temp,'xendit-hosted-checkout.png'));
+  await login('worker');await navigate('/worker/earnings');await text('Paid');
+  pass('Worker sees the provider-confirmed Client payment in Earnings');
+}
+async function checkPayouts(){
+  await login('worker');await navigate('/worker/settings');await text('Receiving account');await click('Add receiving account');await label('GCash mobile number','09123456789');await label('Street / barangay','Barangay Anilao');await label('Current password',password);await click('Save receiving account');await text('GCash receiving account saved for Admin review.');
+  pass('Worker registers encrypted GCash receiving details through the settings modal');
+  await login('admin');await navigate('/admin/payouts');await text('Browser Worker');await click('Review account');await text('09123456789');await label('Review reason','Receiving details checked with the Worker');await click('Save account review');await text('Receiving account review saved.');
+  await login('worker');await navigate('/worker/earnings');await click('Request payout');await text('Receiving account: Browser Worker');await click('Confirm payout request');await text('Payout requested for Admin review');await text('Requested');
+  const before=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'worker-payout-requested.png'),Buffer.from(before.data,'base64'));
+  pass('Admin reviews the current account revision and Worker requests the verified service payment');
+  await login('admin');await navigate('/admin/payouts');await click('Send test payout');await label('Current password',password);await label('Reason','Isolated sandbox wallet funds checked');await click('Confirm test payout');await text('Sandbox payout status: Processing');
+  await until(()=>evaluate(`!document.querySelector('[role=dialog]')`),'Payout send modal did not close');await click('Refresh payouts');await text('Test transfer confirmed');
+  const adminShot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'admin-payout-confirmed.png'),Buffer.from(adminShot.data,'base64'));
+  if(await evaluate(`Boolean(Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Send test payout'))`))throw new Error('Completed payout can be sent twice');
+  pass('Admin initiates one simulated transfer and provider verification confirms receipt automatically');
+  await login('worker');await navigate('/worker/earnings');await text('Test transfer confirmed');await text('Succeeded');
+  await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await sleep(200);if(await evaluate('document.documentElement.scrollWidth>window.innerWidth'))throw new Error('Worker payout tables overflow the mobile page');
+  pass('Worker sees separate Client Paid and payout Succeeded statuses, including mobile tables');
+  console.log('Payout browser acceptance passed with simulated Xendit responses. Screenshot: '+path.join(temp,'admin-payout-confirmed.png'));
+}
 (async () => {
   try {
     await until(async () => (await fetch('http://127.0.0.1:' + backendPort + '/up')).ok, 'Isolated backend did not start');
@@ -269,12 +350,15 @@ async function checkSettings() {
     await new Promise(resolve => socket.once('open', resolve));
     socket.on('message', bytes => {
       const event = JSON.parse(bytes);
+      if (mobileMode && event.method === 'Network.requestWillBeSent' && /\/api\//.test(event.params.request.url)) observedApiOrigins.add(new URL(event.params.request.url).origin);
       if (event.id) {
         const call = pending.get(event.id); pending.delete(event.id);
         if (call) event.error ? call.reject(new Error(event.error.message)) : call.resolve(event.result);
+      } else if (event.method === 'Page.javascriptDialogOpening' && xenditCheckoutMode) {
+        command('Page.handleJavaScriptDialog', {accept:true}).catch(()=>{});
       } else if (event.method === 'Fetch.requestPaused') {
-        command('Fetch.continueRequest', { requestId: event.params.requestId, url: event.params.request.url.replace('http://localhost:8000', 'http://localhost:' + backendPort) }).catch(() => {});
-      } else if (event.method === 'Network.requestWillBeSent' && event.params.request.url.startsWith('http://localhost:8000/')) {
+        command('Fetch.continueRequest', { requestId: event.params.requestId, url: event.params.request.url.replace(apiOrigin, 'http://localhost:' + backendPort) }).catch(() => {});
+      } else if (event.method === 'Network.requestWillBeSent' && event.params.request.url.startsWith(apiOrigin + '/')) {
         apiRequests.set(event.params.requestId, new URL(event.params.request.url).pathname);
       } else if (['Network.loadingFinished', 'Network.loadingFailed'].includes(event.method)) {
         if(event.method==='Network.loadingFailed'&&apiRequests.has(event.params.requestId))apiFailures.push({path:apiRequests.get(event.params.requestId),error:event.params.errorText,blocked:event.params.blockedReason,cors:event.params.corsErrorStatus});
@@ -284,7 +368,10 @@ async function checkSettings() {
     await command('Page.enable');
     await command('Network.enable');
     await command('Emulation.setDeviceMetricsOverride', {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-    await command('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost:8000/*' }] });
+    await command('Fetch.enable', { patterns: [{ urlPattern: apiOrigin + '/*' }] });
+    if(mobileMode){try{await require('../../../mobile/tests/browser.cjs')({command,evaluate,text,until,navigate,password,temp,pass});}catch(error){console.error('Mobile API origins: '+JSON.stringify([...observedApiOrigins]));throw error;}return;}
+    if(xenditCheckoutMode){await checkXenditCheckout();return;}
+    if(payoutMode){await checkPayouts();return;}
     if(process.argv.includes('--settings-only')){await checkSettings();return;}
     await checkJwt();
     await checkApiErrors();

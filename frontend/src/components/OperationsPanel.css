@@ -30,6 +30,7 @@
 .ho-card small { color: var(--theme-muted); }
 .ho-card > small { display: block; margin-top: 12px; }
 .ho-muted { color: var(--theme-muted); font-size: .9rem; }
+.ho-text-link { color: var(--theme-primary-ink); font-weight: 600; text-underline-offset: 3px; }
 .ho-message-thread { display: flex; flex-direction: column; gap: 16px; }
 .ho-message-thread .ho-toolbar h3 { margin: 0; }
 .ho-message-history { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -105,9 +106,9 @@
 .ho-data-table .ho-table-empty { padding: 36px 20px; text-align: center; color: var(--theme-muted); }
 .ho-table-filters { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(170px, 220px) auto; align-items: end; gap: 16px; }
 .ho-badge { display: inline-flex; align-items: center; padding: 4px 9px; border: 1px solid var(--theme-border); border-radius: 20px; background: var(--theme-surface-subtle); color: var(--theme-muted); font-size: 11px; font-weight: 600; line-height: 1.6; white-space: nowrap; }
-.ho-badge:is([data-status="Verified"],[data-status="Approved"],[data-status="active"],[data-status="Paid"],[data-status="Resolved"],[data-status="Completed"]) { background: var(--theme-success-soft); border-color: var(--theme-success-border); color: var(--theme-success-ink); }
-.ho-badge:is([data-status="Pending"],[data-status="Needs Review"],[data-status="Open"],[data-status="Under Review"],[data-status="Processing"]) { background: var(--theme-warning-soft); border-color: var(--theme-warning-border); color: var(--theme-warning-ink); }
-.ho-badge:is([data-status="Rejected"],[data-status="suspended"],[data-status="Cancelled"]) { background: var(--theme-danger-soft); border-color: var(--theme-danger-border); color: var(--theme-danger-ink); }
+.ho-badge:is([data-status="Verified"],[data-status="Approved"],[data-status="active"],[data-status="Paid"],[data-status="Resolved"],[data-status="Completed"],[data-status="Succeeded"]) { background: var(--theme-success-soft); border-color: var(--theme-success-border); color: var(--theme-success-ink); }
+.ho-badge:is([data-status="Pending"],[data-status="Needs Review"],[data-status="Open"],[data-status="Under Review"],[data-status="Processing"],[data-status="Requested"],[data-status="Sending"],[data-status="Reconciliation Required"]) { background: var(--theme-warning-soft); border-color: var(--theme-warning-border); color: var(--theme-warning-ink); }
+.ho-badge:is([data-status="Rejected"],[data-status="suspended"],[data-status="Cancelled"],[data-status="Failed"]) { background: var(--theme-danger-soft); border-color: var(--theme-danger-border); color: var(--theme-danger-ink); }
 .ho-badge:is([data-status="Accepted"],[data-status="In Progress"]) { background: var(--theme-info-soft); border-color: var(--theme-info-border); color: var(--theme-info-ink); }
 .ho-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .ho-modal-window { box-sizing: border-box; display: flex; flex-direction: column; gap: 22px; width: min(100%,660px); max-height: calc(100dvh - 40px); overscroll-behavior: contain; color: var(--theme-text); font: 14px/1.5 Arial,sans-serif; }

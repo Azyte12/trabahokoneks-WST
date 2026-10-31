@@ -9,7 +9,7 @@ import '../pages/PortalShared.css';
 
 const navigation = {
   worker: [['dashboard', 'Dashboard'], ['job-requests', 'Job requests'], ['active-jobs', 'Active jobs'], ['calendar', 'Calendar'], ['earnings', 'Earnings'], ['reviews', 'Reviews'], ['profile-services', 'Profile & services'], ['messages', 'Messages'], ['notifications', 'Notifications'], ['support', 'Support'], ['settings', 'Settings']],
-  admin: [['dashboard', 'Overview'], ['verification', 'Worker verification'], ['workers', 'Worker accounts'], ['clients', 'Client accounts'], ['disputes', 'Jobs & disputes'], ['payments', 'Payments'], ['rates', 'Rates & categories'], ['audit-logs', 'Audit logs'], ['notifications', 'Notifications'], ['settings', 'System settings']],
+  admin: [['dashboard', 'Overview'], ['verification', 'Worker verification'], ['workers', 'Worker accounts'], ['clients', 'Client accounts'], ['disputes', 'Jobs & disputes'], ['payments', 'Payments'], ['payouts', 'Payouts'], ['rates', 'Rates & categories'], ['audit-logs', 'Audit logs'], ['notifications', 'Notifications'], ['settings', 'System settings']],
 };
 export default function PortalDashboard({ role }) {
   const navigate = useNavigate(), { section = 'dashboard' } = useParams();

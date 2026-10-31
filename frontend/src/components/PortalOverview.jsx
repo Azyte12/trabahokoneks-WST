@@ -11,7 +11,7 @@ export default function PortalOverview({ role, navigate }) {
     {error && <p role="alert">{error}</p>}{!data && !error && <p>Loading dashboard...</p>}
     {data && <><div className="hp-grid4">{[
       ['Pending requests', data.counts.Pending || 0], ['Active jobs', Number(data.counts.Accepted || 0) + Number(data.counts['In Progress'] || 0)],
-      ['Completed jobs', data.counts.Completed || 0], ['Payments received (test)', `PHP ${Number(data.confirmed_payments).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`],
+      ['Completed jobs', data.counts.Completed || 0], ['Client payments (test)', `PHP ${Number(data.confirmed_payments).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`],
     ].map(([label, value]) => <div className="hp-card" key={label}><div className="hp-kpi-label">{label}</div><div className="hp-kpi-value">{value}</div></div>)}</div>
       {role==='worker'&&<OperationsPanel role="worker" section="Job requests" preview onChanged={()=>refresh()} onViewAll={()=>navigate('/worker/job-requests')}/>}
       {role === 'worker' ? <section className="hp-card"><h2>Profile and bookings</h2><p>Profile verification: {data.worker.verification_status === 'Pending' ? 'Awaiting Admin review' : data.worker.verification_status} · {data.worker.is_available ? 'Accepting bookings' : 'Unavailable'}</p>{data.worker.verification_status !== 'Verified' && <p>Complete your service profile and upload identification for Admin approval before accepting bookings.</p>}<button className="hp-button" onClick={() => navigate('/worker/profile-services')}>Complete profile and manage availability</button></section> :

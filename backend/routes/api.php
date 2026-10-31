@@ -6,16 +6,16 @@ use App\Http\Controllers\Api\AdminVerificationController;
 use App\Http\Controllers\Api\AppearanceController;
 use App\Http\Controllers\Api\CommunicationController;
 use App\Http\Controllers\Api\OperationsController;
-use App\Http\Controllers\Api\PaymongoController;
 use App\Http\Controllers\Api\PortalController;
 use App\Http\Controllers\Api\ProfilePhotoController;
 use App\Http\Controllers\Api\QuotationController;
 use App\Http\Controllers\Api\WorkerController;
 use App\Http\Controllers\Api\WorkerOnboardingController;
+use App\Http\Controllers\Api\WorkerPayoutController;
 use App\Http\Controllers\Api\WorkerScheduleController;
+use App\Http\Controllers\Api\XenditController;
 use App\Http\Controllers\SkillCategoryController;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/appearance', [AppearanceController::class, 'show']);
@@ -36,6 +36,18 @@ Route::middleware(['auth:sanctum', 'active'])->get(
 );
 
 Route::middleware(['auth:sanctum', 'active'])->group(function () {
+    Route::get('/worker/payout-account', [WorkerPayoutController::class, 'account']);
+    Route::put('/worker/payout-account', [WorkerPayoutController::class, 'saveAccount'])->middleware('throttle:6,1,payout-account-');
+    Route::get('/worker/payouts', [WorkerPayoutController::class, 'index']);
+    Route::post('/worker/payments/{paymentId}/payout', [WorkerPayoutController::class, 'requestPayout'])->whereNumber('paymentId')->middleware('throttle:10,1,payout-request-');
+    Route::post('/worker/payouts/{id}/refresh', [WorkerPayoutController::class, 'refresh'])->whereNumber('id')->middleware('throttle:20,1,payout-refresh-');
+    Route::get('/admin/payout-accounts', [WorkerPayoutController::class, 'accounts']);
+    Route::get('/admin/payout-accounts/{id}', [WorkerPayoutController::class, 'showAccount'])->whereNumber('id');
+    Route::patch('/admin/payout-accounts/{id}', [WorkerPayoutController::class, 'reviewAccount'])->whereNumber('id');
+    Route::get('/admin/payouts', [WorkerPayoutController::class, 'index']);
+    Route::post('/admin/payouts/{id}/send', [WorkerPayoutController::class, 'send'])->whereNumber('id')->middleware('throttle:6,1,payout-send-');
+    Route::post('/admin/payouts/{id}/refresh', [WorkerPayoutController::class, 'refresh'])->whereNumber('id')->middleware('throttle:20,1,payout-refresh-');
+    Route::post('/admin/payouts/{id}/cancel', [WorkerPayoutController::class, 'cancel'])->whereNumber('id');
     Route::post('/account/photo', [ProfilePhotoController::class, 'store'])->middleware('throttle:20,1');
     Route::delete('/account/photo', [ProfilePhotoController::class, 'destroy']);
     Route::get('/profile-photos/{user}', [ProfilePhotoController::class, 'show'])->whereNumber('user')->name('profile-photos.show');
@@ -94,40 +106,11 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/client/payments', [AccountPaymentController::class, 'clientPayments']);
     Route::get('/worker/payments', [AccountPaymentController::class, 'workerPayments']);
     Route::get('/admin/document-metadata', [AccountPaymentController::class, 'adminDocuments']);
-    Route::post('/client/requests/{requestId}/checkout', [PaymongoController::class, 'checkout'])->middleware(['auth:sanctum', 'active']);
-    Route::post('/client/requests/{requestId}/payment-status', [PaymongoController::class, 'refreshPayment'])
+    Route::post('/client/requests/{requestId}/checkout', [XenditController::class, 'checkout'])->whereNumber('requestId')->middleware('throttle:10,1,checkout-');
+    Route::post('/client/requests/{requestId}/payment-status', [XenditController::class, 'refreshPayment'])
         ->whereNumber('requestId')->middleware('throttle:30,1,payment-status-');
 });
 
-Route::post('/webhooks/paymongo', [PaymongoController::class, 'webhook']);
+Route::post('/webhooks/xendit', [XenditController::class, 'webhook']);
 
-Route::middleware(['auth:sanctum', 'active'])->get(
-    '/client/payable-requests',
-    function (Request $request) {
-        abort_unless($request->user()->role === 'client', 403);
-
-        $clientId = DB::table('client_profiles')
-            ->where('user_id', $request->user()->user_id)
-            ->value('client_id');
-
-        abort_unless($clientId, 403);
-
-        $bookings = DB::table('service_requests as sr')
-            ->leftJoin('payments as p', 'sr.request_id', '=', 'p.request_id')
-            ->where('sr.client_id', $clientId)
-            ->where('sr.status', 'Completed')
-            ->select(
-                'sr.request_id',
-                'sr.job_description',
-                'sr.total_amount',
-                'sr.completed_at',
-                'p.payment_status',
-                'p.payment_method',
-                'p.payment_id'
-            )
-            ->orderByDesc('sr.request_id')
-            ->paginate(10);
-
-        return response()->json($bookings);
-    }
-);
+Route::middleware(['auth:sanctum', 'active'])->get('/client/payable-requests', [AccountPaymentController::class, 'payableRequests']);

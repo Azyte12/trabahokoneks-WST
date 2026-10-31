@@ -38,7 +38,7 @@ test('payment table keeps checkout actions separate from confirmed and historica
   api.post.mockImplementation(url=>url.endsWith('/payment-status')?Promise.resolve({data:{payment_status:'Processing'}}):Promise.reject({response:{data:{message:'Checkout unavailable'}}}));
   render(<ClientCheckoutPanel/>);const table=await screen.findByRole('table',{name:'Client payment records'});
   expect(within(table).getAllByRole('row')).toHaveLength(4);expect(within(table).getByText('Payment completed')).toBeInTheDocument();expect(within(table).getByText('Historical cash record')).toBeInTheDocument();
-  fireEvent.click(within(table).getByRole('button',{name:'Resume PayMongo Checkout'}));
+  fireEvent.click(within(table).getByRole('button',{name:'Resume Xendit Checkout'}));
   await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/client/requests/1/checkout'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Checkout unavailable');expect(within(table).getByText('Processing')).toBeInTheDocument();
 });

@@ -4,13 +4,14 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use PHPOpenSourceSaver\JWTAuth\Exceptions\JWTException;
 use PHPOpenSourceSaver\JWTAuth\Manager;
 use Symfony\Component\HttpFoundation\Response;
 
-class AuthenticateVersionedApi
+class AuthenticateVersionedApi implements AuthenticatesRequests
 {
     /**
      * Handle an incoming request.

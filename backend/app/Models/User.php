@@ -74,7 +74,7 @@ class User extends Authenticatable implements JWTSubject
     public function getAvatarUrlAttribute(): ?string
     {
         return $this->profile_photo_path
-            ? route('profile-photos.show', ['user' => $this->user_id, 'v' => substr(hash('sha256', $this->profile_photo_path), 0, 16)])
+            ? route(request()->routeIs('api.mobile.v1.*') ? 'api.mobile.v1.profile-photos.show' : 'profile-photos.show', ['user' => $this->user_id, 'v' => substr(hash('sha256', $this->profile_photo_path), 0, 16)])
             : null;
     }
 

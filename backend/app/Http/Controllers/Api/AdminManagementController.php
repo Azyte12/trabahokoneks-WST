@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Notification;
+use App\Support\XenditClient;
 use App\Traits\CreatesSkillCategories;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -128,8 +129,8 @@ class AdminManagementController extends Controller
         $ranking = DB::table('ranking_settings')->where('is_active', true)->orderByDesc('ranking_setting_id')->first();
 
         return response()->json(['ranking' => $ranking ?? ['rating_weight' => 40, 'distance_weight' => 30, 'completed_jobs_weight' => 20, 'experience_weight' => 10],
-            'payments' => ['mode' => 'test', 'configured' => str_starts_with((string) config('paymongo.secret_key'), 'sk_test_') && ! config('paymongo.livemode'),
-                'webhook_configured' => filled(config('paymongo.webhook_secret'))]]);
+            'payments' => ['provider' => 'Xendit', 'mode' => 'test', 'configured' => app(XenditClient::class)->configured(),
+                'webhook_configured' => filled(config('xendit.webhook_token'))]]);
     }
 
     public function updateSettings(Request $request): JsonResponse

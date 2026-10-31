@@ -38,14 +38,14 @@ export default function ClientCheckoutPanel() {
         returnHandled.current = true;
         const returnedId = Number(returnQuery.current.get('request_id'));
         const ids = returned && Number.isSafeInteger(returnedId) && returnedId > 0 ? [returnedId]
-          : rows.filter(row=>row.payment_status==='Processing'&&row.payment_method!=='cash').map(row=>row.request_id);
+          : rows.filter(row=>row.payment_status==='Processing'&&row.payment_method!=='cash'&&(!row.payment_provider||row.payment_provider==='Xendit')).map(row=>row.request_id);
         const results = await verify([...new Set(ids)]);
         if (!mounted.current || controller.signal.aborted || current !== version.current) return;
         rows = rows.map(row=>{const result=results.find(item=>item.id===row.request_id&&!item.error);return result?{...row,payment_status:result.status}:row;});
         const confirmed = results.filter(item=>item.status==='Paid');
         const failures = results.filter(item=>item.error);
-        setNotice(confirmed.length?`PayMongo confirmed payment for request${confirmed.length>1?'s':''} ${confirmed.map(item=>'#'+item.id).join(', ')}.`
-          : failures.length?'':ids.length?'Payment checked with PayMongo. No additional payment has been confirmed.':'Payment records refreshed.');
+        setNotice(confirmed.length?`Xendit confirmed payment for request${confirmed.length>1?'s':''} ${confirmed.map(item=>'#'+item.id).join(', ')}.`
+          : failures.length?'':ids.length?'Payment checked with Xendit. No additional payment has been confirmed.':'Payment records refreshed.');
         if (failures.length) setError([...new Set(failures.map(item=>item.error))].join(' '));
       } else if (!returnHandled.current && returnQuery.current.get('checkout')==='cancelled') {
         returnHandled.current = true;
@@ -60,6 +60,12 @@ export default function ClientCheckoutPanel() {
     mounted.current = true; load();
     return ()=>{mounted.current=false;++version.current;request.current?.abort();};
   },[load]);
+  useEffect(()=>{
+    const refresh = () => { if (document.visibilityState === 'visible' && !action.current) load(); };
+    window.addEventListener('focus', refresh);
+    const timer = setInterval(refresh, 30000);
+    return () => { window.removeEventListener('focus', refresh); clearInterval(timer); };
+  },[load]);
 
   const checkPayment = async booking => {
     if (action.current) return;
@@ -70,7 +76,7 @@ export default function ClientCheckoutPanel() {
       if (!mounted.current || current !== version.current) return;
       if (result.error) throw new Error(result.error);
       setBookings(rows=>rows.map(row=>row.request_id===booking.request_id?{...row,payment_status:result.status}:row));
-      setNotice(result.status==='Paid'?`PayMongo confirmed payment for request #${booking.request_id}.`:result.message||'PayMongo has not confirmed payment yet. You can resume the existing checkout.');
+      setNotice(result.status==='Paid'?`Xendit confirmed payment for request #${booking.request_id}.`:result.message||'Xendit has not confirmed payment yet. You can resume the existing checkout.');
     } catch (e) { if (mounted.current && current === version.current) setError(e.message); }
     finally { action.current=false;if(mounted.current)setCheckingId(null); }
   };
@@ -86,7 +92,7 @@ export default function ClientCheckoutPanel() {
         if (result.error) throw new Error(result.error);
         if (result.status==='Paid') {
           setBookings(rows=>rows.map(row=>row.request_id===booking.request_id?{...row,payment_status:'Paid'}:row));
-          setNotice(`PayMongo confirmed payment for request #${booking.request_id}.`);
+          setNotice(`Xendit confirmed payment for request #${booking.request_id}.`);
           return;
         }
       }
@@ -100,7 +106,7 @@ export default function ClientCheckoutPanel() {
 
       if (
         url.protocol !== "https:" ||
-        url.hostname !== "checkout.paymongo.com"
+        !["checkout-staging.xendit.co", "dev.xen.to"].includes(url.hostname) || url.username || url.password
       ) {
         throw new Error("Unexpected checkout URL.");
       }
@@ -121,7 +127,7 @@ export default function ClientCheckoutPanel() {
   return (
     <section className="ho-panel">
       <h2>Online Payments</h2>
-      <p>PayMongo test payments</p>
+      <p>Sandbox payments only. After checkout, return here to check the confirmed payment status.</p>
       <button className="ho-button-secondary" disabled={busy} onClick={() => load(true)}>Refresh payment status</button>
       {notice && <p role="status" className="ho-success">{notice}</p>}
 
@@ -142,14 +148,14 @@ export default function ClientCheckoutPanel() {
             <td>Service Request #{booking.request_id}</td><td>{booking.job_description}</td><td>₱{Number(booking.total_amount).toFixed(2)}</td><td>{booking.completed_at?new Date(booking.completed_at.includes('T')?booking.completed_at:booking.completed_at.replace(' ','T')+'Z').toLocaleDateString():'—'}</td><td><StatusBadge value={status}/>{isProcessing&&<small>Checkout opened; payment is not yet confirmed.</small>}</td><td className="ho-cell-actions">
             {booking.payment_method === 'cash' ? <span>Historical cash record</span> : isPaid ? (
               <span>Payment completed</span>
-            ) : isRefunded ? <span>Payment refunded</span> : isProcessing ? (
+            ) : isRefunded ? <span>Payment refunded</span> : booking.payment_provider && booking.payment_provider !== 'Xendit' ? <span>Previous provider payment: contact support for review</span> : isProcessing ? (
               <div className="ho-table-actions"><button className="ho-button-secondary" disabled={busy} onClick={()=>checkPayment(booking)}>{checkingId===booking.request_id?'Checking…':'Check payment status'}</button><button
                 onClick={() => handlePayment(booking)}
                 disabled={busy}
               >
                 {payingId === booking.request_id
                   ? "Opening checkout..."
-                  : "Resume PayMongo Checkout"}
+                  : "Resume Xendit Checkout"}
               </button></div>
             ) : (
               <button
@@ -158,7 +164,7 @@ export default function ClientCheckoutPanel() {
               >
                 {payingId === booking.request_id
                   ? "Opening checkout..."
-                  : "Pay with PayMongo"}
+                  : "Pay with Xendit"}
               </button>
             )}</td>
           </tr>

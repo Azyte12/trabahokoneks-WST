@@ -11,6 +11,20 @@ use Illuminate\Validation\ValidationException;
 
 class AccountPaymentController extends Controller
 {
+    public function payableRequests(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->role === 'client', 403);
+        $clientId = $request->user()->clientProfile()->value('client_id');
+        abort_unless($clientId, 403);
+        $bookings = DB::table('service_requests as sr')->leftJoin('payments as p', 'sr.request_id', '=', 'p.request_id')
+            ->where('sr.client_id', $clientId)->where('sr.status', 'Completed')
+            ->select('sr.request_id', 'sr.job_description', 'sr.total_amount', 'sr.completed_at',
+                'p.payment_status', 'p.payment_method', 'p.payment_provider', 'p.payment_id')
+            ->orderByDesc('sr.request_id')->paginate(10);
+
+        return response()->json($bookings);
+    }
+
     public function profile(Request $request)
     {
         $user = $request->user();
@@ -103,9 +117,10 @@ class AccountPaymentController extends Controller
         return DB::table('service_requests as sr')
             ->leftJoin('payments as p', 'p.request_id', '=', 'sr.request_id')
             ->where('sr.worker_id', $workerId)
+            ->leftJoin('worker_payouts as po', 'po.payment_id', '=', 'p.payment_id')
             ->select('sr.request_id', 'sr.status as request_status', 'sr.total_amount as quoted_base_rate',
                 'p.payment_id', 'p.payment_method', 'p.payment_provider', 'p.amount', 'p.currency',
-                'p.payment_status', 'p.paid_at')
+                'p.payment_status', 'p.paid_at', 'po.id as payout_id', 'po.status as payout_status', 'po.received_at as payout_received_at')
             ->orderByDesc('sr.created_at')->paginate(20);
     }
 

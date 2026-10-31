@@ -6,6 +6,7 @@ import PortalRecordsPanel from './PortalRecordsPanel';
 import AdminManagementPanel from './AdminManagementPanel';
 import WorkerCalendarPanel from './WorkerCalendarPanel';
 import ClientRequestsPanel from './ClientRequestsPanel';
+import AdminPayoutPanel from './AdminPayoutPanel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api/axios';
 import './OperationsPanel.css';
@@ -84,6 +85,7 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
   const selectedWorker=workerOptions.find(w=>String(w.worker_id)===String(workerId));
   const skills=selectedWorker?.skills || [];
   if(role==='client'&&section==='My Requests')return <ClientRequestsPanel/>;
+  if(role==='admin'&&section==='Payouts')return <AdminPayoutPanel/>;
   if (['Messages','Notifications'].includes(section)) return <CommunicationPanel key={section} role={role} section={section}/>;
   if (role === 'admin' && ['Client accounts','Worker accounts','Rates & categories'].includes(section)) return <AdminManagementPanel key={section} section={section}/>;
   if (role === 'admin' && section === 'System settings') return <><AdminManagementPanel section={section}/><AccountPaymentsPanel role={role} section="Account details"/></>;

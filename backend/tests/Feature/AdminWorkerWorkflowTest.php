@@ -70,7 +70,7 @@ class AdminWorkerWorkflowTest extends TestCase
     public function test_ranking_settings_validate_totals_preserve_history_and_never_expose_secrets(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        config(['paymongo.secret_key' => 'sk_test_never_return_this', 'paymongo.webhook_secret' => 'never-return-webhook']);
+        config(['xendit.secret_key' => 'xnd_development_never_return_this', 'xendit.webhook_token' => 'never-return-webhook']);
         $this->actingAs($admin)->getJson('/api/admin/settings')->assertOk()->assertJsonPath('payments.mode', 'test')->assertDontSee('never_return_this')->assertDontSee('never-return-webhook');
         $weights = ['rating_weight' => 50, 'distance_weight' => 25, 'completed_jobs_weight' => 15, 'experience_weight' => 10, 'reason' => 'Adjust discovery priorities'];
         $this->putJson('/api/admin/settings', [...$weights, 'rating_weight' => 90])->assertUnprocessable();

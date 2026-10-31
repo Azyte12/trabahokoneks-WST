@@ -61,10 +61,10 @@ class WorkerController extends Controller
             ->select('ws.worker_id', 'sc.category_id', 'sc.category_name', 'ws.years_experience')
             ->get()->groupBy('worker_id');
 
-        $data = $workers->map(function ($w) use ($skills, $originLat, $originLng,
+        $data = $workers->map(function ($w) use ($request, $skills, $originLat, $originLng,
             $ratingWeight, $distanceWeight, $jobsWeight, $experienceWeight, $weightTotal) {
             $w->skills = $skills->get($w->worker_id, collect())->values();
-            $w->avatar_url = $w->profile_photo_path ? route('profile-photos.show', ['user' => $w->user_id, 'v' => substr(hash('sha256', $w->profile_photo_path), 0, 16)]) : null;
+            $w->avatar_url = $w->profile_photo_path ? route($request->routeIs('api.mobile.v1.*') ? 'api.mobile.v1.profile-photos.show' : 'profile-photos.show', ['user' => $w->user_id, 'v' => substr(hash('sha256', $w->profile_photo_path), 0, 16)]) : null;
             unset($w->profile_photo_path);
             $w->rating_avg = $w->rating_avg === null ? null : round((float) $w->rating_avg, 2);
             $w->rating_count = (int) ($w->rating_count ?? 0);
