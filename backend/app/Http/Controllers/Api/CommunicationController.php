@@ -51,7 +51,7 @@ class CommunicationController extends Controller
         $cutoff = (int) $this->messageNotifications($request)->where('related_request_id', $requestId)->max('notification_id');
 
         $page = DB::table('booking_messages as m')->join('users as u', 'u.user_id', '=', 'm.sender_id')
-            ->where('m.request_id', $requestId)->select('m.id', 'm.body', 'm.created_at', 'u.full_name as sender_name')
+            ->where('m.request_id', $requestId)->select('m.id', 'm.sender_id', 'm.body', 'm.created_at', 'u.full_name as sender_name')
             ->orderByDesc('m.id')->paginate(30);
 
         return response()->json($page->toArray() + ['read_through_notification_id' => $cutoff])->header('Cache-Control', 'no-store');
@@ -76,10 +76,22 @@ class CommunicationController extends Controller
     public function send(Request $request, int $requestId): JsonResponse
     {
         $booking = $this->participant($request, $requestId);
-        $data = $request->validate(['body' => ['required', 'string', 'max:3000']]);
-        DB::transaction(function () use ($request, $requestId, $booking, $data): void {
-            DB::table('booking_messages')->insert([
+        $data = $request->validate(['body' => ['required', 'string', 'max:3000'], 'client_message_id' => ['sometimes', 'required', 'uuid']]);
+        $result = DB::transaction(function () use ($request, $requestId, $booking, $data): array {
+            abort_unless(DB::table('service_requests')->where('request_id', $requestId)->lockForUpdate()->first(), 404);
+            $clientMessageId = isset($data['client_message_id']) ? strtolower($data['client_message_id']) : null;
+            if ($clientMessageId !== null) {
+                $existing = DB::table('booking_messages')->where('request_id', $requestId)->where('sender_id', $request->user()->user_id)
+                    ->where('client_message_id', $clientMessageId)->first();
+                if ($existing) {
+                    abort_unless($existing->body === $data['body'], 409, 'This message identifier was already used for different text.');
+
+                    return ['message_id' => $existing->id, 'created' => false];
+                }
+            }
+            $messageId = DB::table('booking_messages')->insertGetId([
                 'request_id' => $requestId, 'sender_id' => $request->user()->user_id,
+                'client_message_id' => $clientMessageId,
                 'body' => $data['body'], 'created_at' => now(), 'updated_at' => now(),
             ]);
             $recipient = (int) $booking->client_user_id === (int) $request->user()->user_id ? $booking->worker_user_id : $booking->client_user_id;
@@ -87,9 +99,11 @@ class CommunicationController extends Controller
                 'user_id' => $recipient, 'notification_type' => 'message', 'title' => 'New booking message',
                 'message' => 'You have a new message for request #'.$requestId.'.', 'related_request_id' => $requestId,
             ]);
+
+            return ['message_id' => $messageId, 'created' => true];
         });
 
-        return $this->success('Message sent.', statusCode: 201);
+        return $this->success('Message sent.', isset($data['client_message_id']) ? ['message_id' => $result['message_id']] : null, statusCode: $result['created'] ? 201 : 200);
     }
 
     public function notifications(Request $request): JsonResponse
@@ -109,6 +123,11 @@ class CommunicationController extends Controller
         }
 
         return $this->ok('Notification marked as read.');
+    }
+
+    public function notification(Request $request, int $notificationId): JsonResponse
+    {
+        return response()->json(['notification' => Notification::where('user_id', $request->user()->user_id)->findOrFail($notificationId)])->header('Cache-Control', 'private, no-store');
     }
 
     public function readAll(Request $request): JsonResponse

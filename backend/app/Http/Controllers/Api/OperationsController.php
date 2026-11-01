@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Notification;
 use App\Models\WorkerProfile;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -53,6 +54,28 @@ class OperationsController extends Controller
 
                 return $job;
             });
+    }
+
+    public function requestDetails(Request $request, int $requestId): JsonResponse
+    {
+        $role = $request->user()->role;
+        abort_unless(in_array($role, ['client', 'worker'], true), 403);
+        $ownerColumn = $role === 'client' ? 'sr.client_id' : 'sr.worker_id';
+        $ownerId = $role === 'client' ? $this->clientId($request) : $this->workerId($request);
+        $job = DB::table('service_requests as sr')
+            ->join('worker_profiles as wp', 'wp.worker_id', '=', 'sr.worker_id')
+            ->join('users as worker', 'worker.user_id', '=', 'wp.user_id')
+            ->join('client_profiles as cp', 'cp.client_id', '=', 'sr.client_id')
+            ->join('users as client', 'client.user_id', '=', 'cp.user_id')
+            ->join('skill_categories as sc', 'sc.category_id', '=', 'sr.category_id')
+            ->leftJoin('ratings_reviews as rr', 'rr.request_id', '=', 'sr.request_id')
+            ->where('sr.request_id', $requestId)->where($ownerColumn, $ownerId)
+            ->select('sr.*', 'worker.full_name as worker_name', 'client.full_name as client_name',
+                'sc.category_name', 'rr.rating_score as submitted_rating')->first();
+        abort_unless($job, 404, 'Request not found.');
+        $job->scheduled_date = CarbonImmutable::parse($job->scheduled_date, 'UTC')->toIso8601String();
+
+        return response()->json(['request' => $job]);
     }
 
     public function createRequest(Request $request)

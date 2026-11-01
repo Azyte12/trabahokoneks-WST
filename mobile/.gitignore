@@ -44,3 +44,8 @@ test-results/
 # generated native folders
 /ios
 /android
+
+# Firebase service files and private build credentials
+.secrets/
+google-services*.json
+*firebase-adminsdk*.json

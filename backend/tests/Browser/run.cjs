@@ -13,13 +13,22 @@ const password = crypto.randomBytes(20).toString('hex');
 const database = path.join(temp, 'database.sqlite');
 const payoutMode = process.argv.includes('--payouts-only');
 const xenditCheckoutMode = process.argv.includes('--xendit-checkout-only');
-const mobileMode = process.argv.includes('--mobile-only');
+const mobileBookingsMode = process.argv.includes('--mobile-bookings-only');
+const mobileMessagingMode = process.argv.includes('--mobile-messaging-only');
+const mobileOnboardingMode = process.argv.includes('--mobile-onboarding-only');
+const mobilePaymentsMode = process.argv.includes('--mobile-payments-only');
+const mobileSettingsMode = process.argv.includes('--mobile-settings-only');
+const mobileMode = process.argv.includes('--mobile-only') || mobileBookingsMode || mobileMessagingMode || mobileOnboardingMode || mobilePaymentsMode || mobileSettingsMode;
 const frontendOrigin = mobileMode ? 'http://localhost:8081' : 'http://localhost:3000';
 const mobileEnv = path.resolve(root, '../mobile/.env');
 const apiOrigin = mobileMode ? new URL(process.env.EXPO_PUBLIC_API_URL || (fs.existsSync(mobileEnv) ? fs.readFileSync(mobileEnv, 'utf8').match(/^EXPO_PUBLIC_API_URL\s*=\s*["']?([^\r\n"']+)/m)?.[1]?.trim() : null) || 'http://10.0.2.2:8000').origin : 'http://localhost:8000';
+const apiOrigins = [...new Set([apiOrigin, ...(mobileOnboardingMode || mobilePaymentsMode || mobileSettingsMode ? ['http://localhost:8000'] : [])])];
 const backendPort = 18000 + crypto.randomInt(20000);
+const testApiUrl = url => { const origin = apiOrigins.find(origin => url.startsWith(origin + '/')); if (!origin) throw new Error('Unexpected API origin'); return url.replace(origin, 'http://localhost:' + backendPort); };
 fs.writeFileSync(database, '');
 const documentFile = path.join(temp, 'identity.pdf');
+const photoFile = path.join(temp, 'avatar.png');
+fs.writeFileSync(photoFile, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
 const pdfText='BT /F1 16 Tf 25 120 Td (Hanaply test document) Tj ET';
 const pdfObjects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 180] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',`<< /Length ${pdfText.length} >>\nstream\n${pdfText}\nendstream`];
 let pdf='%PDF-1.4\n';const offsets=[0];for(let i=0;i<pdfObjects.length;i++){offsets.push(Buffer.byteLength(pdf));pdf+=`${i+1} 0 obj\n${pdfObjects[i]}\nendobj\n`;}
@@ -29,6 +38,11 @@ const env = { ...process.env, HANAPLY_BROWSER_TEST: '1', HANAPLY_BROWSER_PASSWOR
 if(xenditCheckoutMode){env.HANAPLY_BROWSER_CHECKOUT='1';env.HANAPLY_BROWSER_SESSION=process.argv.find(arg=>arg.startsWith('--session-id='))?.slice(13)||'';delete env.XENDIT_SECRET_KEY;delete env.XENDIT_WEBHOOK_TOKEN;}
 const phpFlags = ['-d', 'variables_order=EGPCS'];
 if (mobileMode) env.HANAPLY_BROWSER_MOBILE = '1';
+if (mobileBookingsMode) env.HANAPLY_BROWSER_MOBILE_BOOKINGS = '1';
+if (mobileMessagingMode) env.HANAPLY_BROWSER_MOBILE_MESSAGING = '1';
+if (mobileOnboardingMode) env.HANAPLY_BROWSER_MOBILE_ONBOARDING = '1';
+if (mobilePaymentsMode) env.HANAPLY_BROWSER_MOBILE_PAYMENTS = '1';
+if (mobileSettingsMode) env.HANAPLY_BROWSER_MOBILE_SETTINGS = '1';
 const fixture = spawnSync('php', [...phpFlags, 'tests/Browser/fixtures.php'], { cwd: root, env, encoding: 'utf8', windowsHide: true });
 if (fixture.status !== 0) throw new Error('Browser fixture setup failed: ' + fixture.stderr + fixture.stdout);
 let backendRouter=path.join(root,'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php');
@@ -57,6 +71,47 @@ $app->booted(function(){
 $app->handleRequest(Illuminate\\Http\\Request::capture());
 `);
 }
+if (mobilePaymentsMode) {
+  backendRouter = path.join(temp, 'mobile-payment-test-router.php');
+  fs.writeFileSync(backendRouter, `<?php
+require ${JSON.stringify(path.join(root, 'vendor/autoload.php').replaceAll('\\', '/'))};
+$app=require ${JSON.stringify(path.join(root, 'bootstrap/app.php').replaceAll('\\', '/'))};
+$app->booted(function(){
+  if(getenv('HANAPLY_BROWSER_MOBILE_PAYMENTS')!=='1'||config('database.default')!=='sqlite'||!str_contains(config('database.connections.sqlite.database'),'hanaply-browser-'))throw new RuntimeException('Isolated mobile payment fixtures required');
+  config(['xendit.secret_key'=>'xnd_development_browser','xendit.livemode'=>false,'xendit.payouts.enabled'=>true]);
+  Illuminate\\Support\\Facades\\Http::preventStrayRequests();
+  Illuminate\\Support\\Facades\\Http::fake(function($request){
+    $database=Illuminate\\Support\\Facades\\DB::class;
+    if(str_contains($request->url(),'/v3/payouts')){
+      $attempt=$database::table('worker_payout_attempts')->latest('id')->first();
+      if(!$attempt)throw new RuntimeException('No isolated transfer attempt');
+      return Illuminate\\Support\\Facades\\Http::response(['payout_id'=>'po-11111111-1111-4111-8111-111111111111','business_id'=>'browser_business',
+        'recipient'=>json_decode(Illuminate\\Support\\Facades\\Crypt::decryptString($attempt->recipient_snapshot),true),
+        'source_currency'=>'PHP','destination_currency'=>'PHP','destination_amount'=>(int)$attempt->amount_centavos,
+        'reference_id'=>$attempt->reference_number,'processor_reference'=>'SandboxTransferProof',
+        'status'=>$request->method()==='GET'&&file_exists(${JSON.stringify(path.join(temp, 'payout-succeeded').replaceAll('\\', '/'))})?'SUCCEEDED':'REQUESTED'],$request->method()==='POST'?201:200);
+    }
+    $checkout=$database::table('payment_checkouts')->where('provider','Xendit')->latest('id')->first();
+    if(!$checkout)throw new RuntimeException('No isolated checkout');
+    $payment=$database::table('payments')->where('payment_id',$checkout->payment_id)->first();
+    if(str_contains($request->url(),'/v3/payments/'))return Illuminate\\Support\\Facades\\Http::response([
+      'payment_id'=>'py-11111111-1111-4111-8111-111111111111','business_id'=>'browser_business','type'=>'PAY','payment_request_id'=>'pr-browser-original',
+      'currency'=>'PHP','country'=>'PH','status'=>'SUCCEEDED','request_amount'=>(float)$payment->amount,
+      'captures'=>[['capture_id'=>'cap-browser-original','capture_amount'=>(float)$payment->amount,'capture_timestamp'=>now()->toIso8601String()]]]);
+    if(str_starts_with($request->url(),'https://api.xendit.co/sessions')){
+      $paid=$request->method()==='GET'&&file_exists(${JSON.stringify(path.join(temp, 'provider-paid').replaceAll('\\', '/'))});
+      return Illuminate\\Support\\Facades\\Http::response(['payment_session_id'=>'ps-11111111-1111-4111-8111-111111111111',
+        'reference_id'=>$checkout->reference_number,'business_id'=>'browser_business','session_type'=>'PAY','mode'=>'PAYMENT_LINK',
+        'currency'=>'PHP','country'=>'PH','amount'=>(float)$payment->amount,'status'=>$paid?'COMPLETED':'ACTIVE',
+        'payment_link_url'=>'https://checkout-staging.xendit.co/sessions/ps-11111111-1111-4111-8111-111111111111',
+        'payment_id'=>$paid?'py-11111111-1111-4111-8111-111111111111':null,'payment_request_id'=>'pr-browser-original'],$request->method()==='POST'?201:200);
+    }
+    throw new RuntimeException('Unexpected external request in isolated payment test');
+  });
+});
+$app->handleRequest(Illuminate\\Http\\Request::capture());
+`);
+}
 const server = spawn('php', [...phpFlags, '-S', '127.0.0.1:' + backendPort, backendRouter], { cwd: path.join(root, 'public'), env, windowsHide: true, stdio: 'ignore' });
 const chromePath = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const profile = path.join(temp, 'chrome');
@@ -66,8 +121,10 @@ const pending = new Map();
 const apiRequests = new Map();
 const apiFailures = [];
 const observedApiOrigins = new Set();
+const mobileNetwork = { holdNextSend: false, dropNextSendResponse: false, held: [], mutations: [],
+  async release() { for (const request of this.held.splice(0)) await command('Fetch.continueRequest', { requestId: request.requestId, url: testApiUrl(request.request.url) }); } };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function until(action, message) { for (let i = 0; i < 100; i++) { try { if (await action()) return; } catch {} await sleep(150); } throw new Error(message); }
+async function until(action, message) { for (let i = 0; i < (mobileMode ? 200 : 100); i++) { try { if (await action()) return; } catch {} await sleep(150); } throw new Error(message); }
 function command(method, params = {}, timeout = 20000, sessionId) { return new Promise((resolve, reject) => { const id = ++seq; const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP timeout: ' + method)); }, timeout); pending.set(id, { resolve: value => { clearTimeout(timer); resolve(value); }, reject }); socket.send(JSON.stringify({ id, method, params, ...(sessionId ? {sessionId} : {}) })); }); }
 async function evaluate(expression, timeout = 20000) { const value = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, timeout); if (value.exceptionDetails) throw new Error(value.exceptionDetails.exception?.description || 'Browser evaluation failed'); return value.result.value; }
 async function text(value) { await until(() => evaluate(`document.body.innerText.includes(${JSON.stringify(value)})`), 'Missing browser text: ' + value); }
@@ -356,10 +413,25 @@ async function checkPayouts(){
         if (call) event.error ? call.reject(new Error(event.error.message)) : call.resolve(event.result);
       } else if (event.method === 'Page.javascriptDialogOpening' && xenditCheckoutMode) {
         command('Page.handleJavaScriptDialog', {accept:true}).catch(()=>{});
+      } else if (event.method === 'Page.fileChooserOpened' && (mobileOnboardingMode || mobileSettingsMode)) {
+        mobileNetwork.fileChooserNode = event.params.backendNodeId;
       } else if (event.method === 'Fetch.requestPaused') {
-        command('Fetch.continueRequest', { requestId: event.params.requestId, url: event.params.request.url.replace(apiOrigin, 'http://localhost:' + backendPort) }).catch(() => {});
-      } else if (event.method === 'Network.requestWillBeSent' && event.params.request.url.startsWith(apiOrigin + '/')) {
+        const request = event.params;
+        if ((mobilePaymentsMode || mobileSettingsMode) && !request.responseStatusCode && !request.responseErrorReason && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.request.method)) mobileNetwork.mutations.push({ method: request.request.method, path: new URL(request.request.url).pathname });
+        const messageSend = request.request.method === 'POST' && ((mobileMessagingMode && /\/requests\/[0-9]+\/messages$/.test(new URL(request.request.url).pathname)) || (mobileOnboardingMode && new URL(request.request.url).pathname === '/api/mobile/v1/worker/documents'));
+        if (request.responseStatusCode || request.responseErrorReason) {
+          if (messageSend && mobileNetwork.dropNextSendResponse && request.responseStatusCode === 201) {
+            mobileNetwork.dropNextSendResponse = false;
+            command('Fetch.failRequest', { requestId: request.requestId, errorReason: 'Failed' }).catch(() => {});
+          } else command('Fetch.continueResponse', { requestId: request.requestId }).catch(() => {});
+        } else if (messageSend && mobileNetwork.holdNextSend) { mobileNetwork.holdNextSend = false; mobileNetwork.held.push(request); }
+        else command('Fetch.continueRequest', { requestId: request.requestId, url: testApiUrl(request.request.url) }).catch(() => {});
+      } else if (event.method === 'Network.requestWillBeSent' && apiOrigins.some(origin => event.params.request.url.startsWith(origin + '/'))) {
         apiRequests.set(event.params.requestId, new URL(event.params.request.url).pathname);
+      } else if (mobileMode && event.method === 'Network.responseReceived' && new URL(event.params.response.url).pathname === '/api/v1/auth/login' && event.params.response.status === 429) {
+        const header = Object.entries(event.params.response.headers).find(([name]) => name.toLowerCase() === 'retry-after');
+        const seconds = Number(header?.[1]);
+        mobileNetwork.loginRetryAfter = Number.isFinite(seconds) && seconds >= 1 && seconds <= 60 ? seconds : 60;
       } else if (['Network.loadingFinished', 'Network.loadingFailed'].includes(event.method)) {
         if(event.method==='Network.loadingFailed'&&apiRequests.has(event.params.requestId))apiFailures.push({path:apiRequests.get(event.params.requestId),error:event.params.errorText,blocked:event.params.blockedReason,cors:event.params.corsErrorStatus});
         apiRequests.delete(event.params.requestId);
@@ -368,8 +440,8 @@ async function checkPayouts(){
     await command('Page.enable');
     await command('Network.enable');
     await command('Emulation.setDeviceMetricsOverride', {width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-    await command('Fetch.enable', { patterns: [{ urlPattern: apiOrigin + '/*' }] });
-    if(mobileMode){try{await require('../../../mobile/tests/browser.cjs')({command,evaluate,text,until,navigate,password,temp,pass});}catch(error){console.error('Mobile API origins: '+JSON.stringify([...observedApiOrigins]));throw error;}return;}
+    await command('Fetch.enable', { patterns: [...apiOrigins.map(origin => ({ urlPattern: origin + '/*' })), ...(mobileMessagingMode ? [{ urlPattern: '*://*/api/mobile/v1/requests/*/messages', requestStage: 'Response' }] : []), ...(mobileOnboardingMode ? [{ urlPattern: '*://*/api/mobile/v1/worker/documents', requestStage: 'Response' }] : [])] });
+    if(mobileMode){try{await require('../../../mobile/tests/browser.cjs')({command,evaluate,text,until,navigate,password,temp,pass,bookingsOnly:mobileBookingsMode,messagingOnly:mobileMessagingMode,onboardingOnly:mobileOnboardingMode,paymentsOnly:mobilePaymentsMode,settingsOnly:mobileSettingsMode,apiOrigin,mobileNetwork,documentFile,photoFile,legacyLabel:label});}catch(error){console.error('Mobile API origins: '+JSON.stringify([...observedApiOrigins]));throw error;}return;}
     if(xenditCheckoutMode){await checkXenditCheckout();return;}
     if(payoutMode){await checkPayouts();return;}
     if(process.argv.includes('--settings-only')){await checkSettings();return;}

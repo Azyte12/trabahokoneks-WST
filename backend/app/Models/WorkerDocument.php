@@ -18,7 +18,11 @@ class WorkerDocument extends Model
         'review_status',
         'reviewed_by',
         'reviewed_at',
+        'client_upload_id',
+        'upload_sha256',
     ];
+
+    protected $hidden = ['client_upload_id', 'upload_sha256'];
 
     protected function casts(): array
     {

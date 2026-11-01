@@ -11,7 +11,7 @@ type SessionContextValue = {
   retry(): Promise<void>;
   signIn(email: string, password: string): Promise<void>;
   register(form: Registration): Promise<void>;
-  signOut(): Promise<void>;
+  signOut(notice?: string): Promise<void>;
   refreshAccount(): Promise<void>;
 };
 
@@ -61,7 +61,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
     const result = await api.request<Account>('/account/profile');
     if (current === version.current) setAccount(result);
   }, []);
-  return <Context.Provider value={{ account, initializing, recoveryError, notice, retry, signIn, register, signOut: () => api.signOut(), refreshAccount }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ account, initializing, recoveryError, notice, retry, signIn, register, signOut: message => api.signOut(message), refreshAccount }}>{children}</Context.Provider>;
 }
 
 export function useSession(): SessionContextValue {

@@ -36,6 +36,48 @@ test('production credentials are restricted to HTTPS API origins', () => {
   assert.throws(() => apiOrigin('http://untrusted.example', true), ApiError);
 });
 
+test('logout disables only its captured device bindings without a bearer token or session cookies', async () => {
+  const { client, calls } = fixture();
+  await client.signIn('client@example.test', 'private-password');
+  const cleanup = { installation_id: 'e535393c-38b2-451e-9453-d15ad683ea28', installation_secret: 'a'.repeat(64), binding_ids: ['5d05c730-9124-407b-9caf-2ff1b34fc4b3'] };
+  client.setPushCleanup(cleanup);
+  await client.signOut();
+  const call = calls.find(value => value.path === '/api/mobile/v1/push/disable')!;
+  assert.ok(call); assert.deepEqual(JSON.parse(String(call.init.body)), cleanup);
+  assert.equal(new Headers(call.init.headers).has('Authorization'), false);
+  assert.equal(call.init.credentials, 'omit'); assert.equal(client.hasSession, false);
+  await client.signOut(); assert.equal(calls.filter(value => value.path.endsWith('/push/disable')).length, 1);
+});
+
+test('private pictures use origin-pinned bearer requests and become memory-only data URIs', async () => {
+  const { client, calls } = fixture(path => path.includes('/profile-photos/') ? new Response(new Uint8Array([137, 80, 78, 71]), { headers: { 'Content-Type': 'image/png' } }) : undefined);
+  await client.signIn('client@example.test', 'private-password');
+  assert.equal(await client.request('/profile-photos/7?v=0123456789abcdef', { image: true }), 'data:image/png;base64,iVBORw==');
+  const call = calls.at(-1)!;
+  assert.equal((call.init.headers as Record<string, string>).Authorization, 'Bearer token-1');
+  assert.equal(call.init.credentials, 'omit'); assert.equal(call.init.redirect, 'error');
+  let notice: string | undefined;
+  client.onSessionLost = value => { notice = value; };
+  await client.signOut('Password changed.'); assert.equal(notice, 'Password changed.');
+});
+
+test('image loading rejects non-image bodies and oversize responses', async () => {
+  for (const headers of [{ 'Content-Type': 'text/html' }, { 'Content-Type': 'image/png', 'Content-Length': String(3 * 1024 * 1024 + 1) }] as Record<string, string>[]) {
+    const { client } = fixture(path => path.includes('/profile-photos/') ? new Response('invalid picture', { headers }) : undefined);
+    await client.signIn('client@example.test', 'private-password');
+    await assert.rejects(client.request('/profile-photos/7?v=0123456789abcdef', { image: true }), /profile picture/);
+  }
+});
+
+test('profile picture encoding preserves padding and bytes across chunk boundaries without browser-only helpers', async () => {
+  for (const length of [1, 2, 3, 24577, 24578, 50000]) {
+    const bytes = Uint8Array.from({ length }, (_, index) => index % 256);
+    const { client } = fixture(path => path.includes('/profile-photos/') ? new Response(bytes, { headers: { 'Content-Type': 'image/png' } }) : undefined);
+    await client.signIn('client@example.test', 'private-password');
+    assert.equal(await client.request('/profile-photos/7?v=0123456789abcdef', { image: true }), 'data:image/png;base64,' + Buffer.from(bytes).toString('base64'));
+  }
+});
+
 test('fetch is invoked without binding the API client as its receiver', async () => {
   const { storage } = fixture();
   const transport: typeof fetch = async function (this: unknown) {
@@ -44,6 +86,17 @@ test('fetch is invoked without binding the API client as its receiver', async ()
   };
   const client = new ApiClient(origin, storage, transport);
   await client.publicRequest('/api/appearance');
+});
+
+test('authenticated multipart uploads let fetch set its own boundary and never retry a failed submission', async () => {
+  const { client, calls } = fixture(path => path.endsWith('/worker/documents') ? json({ message: 'Rejected' }, 422) : undefined);
+  await client.signIn('client@example.test', 'password');
+  const form = new FormData(); form.append('document_type', 'Government ID'); form.append('file', new Blob(['%PDF-1.4']), 'identity.pdf');
+  await assert.rejects(client.request('/worker/documents', { method: 'POST', form }), /Rejected/);
+  const uploads = calls.filter(call => call.path.endsWith('/worker/documents'));
+  assert.equal(uploads.length, 1); assert.equal(uploads[0].init.body, form);
+  assert.equal(new Headers(uploads[0].init.headers).has('Content-Type'), false);
+  assert.equal(new Headers(uploads[0].init.headers).get('Authorization'), 'Bearer token-1');
 });
 
 test('sign-in verifies the account before saving a token and never saves passwords', async () => {

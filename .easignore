@@ -1,0 +1,44 @@
+# EAS builds only the standalone mobile app in this repository.
+/*
+!/mobile
+!/.easignore
+
+# Dependencies, generated projects, and local build output.
+node_modules/
+.expo/
+dist/
+web-build/
+coverage/
+test-results/
+/mobile/android/
+/mobile/ios/
+/mobile/tests/
+.kotlin/
+.metro-health-check*
+expo-env.d.ts
+*.tsbuildinfo
+*.orig.*
+*.log
+.DS_Store
+Thumbs.db
+
+# Cloud builds receive Firebase configuration through an EAS secret file.
+.env
+.env.*
+!.env.example
+.secrets/
+.aws/
+.ssh/
+credentials.json
+auth.json
+google-services*.json
+*firebase-adminsdk*.json
+*.pem
+*.key
+*.jks
+*.p8
+*.p12
+*.mobileprovision
+*.sql
+*.sqlite
+*.sqlite3

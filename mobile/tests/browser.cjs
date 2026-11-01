@@ -2,20 +2,38 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-module.exports = async function checkMobile({ command, evaluate, text, until, navigate, password, temp, pass }) {
+module.exports = async function checkMobile({ command, evaluate, text, until, navigate, password, temp, pass, bookingsOnly = false, messagingOnly = false, onboardingOnly = false, paymentsOnly = false, settingsOnly = false, apiOrigin, mobileNetwork, documentFile, photoFile, legacyLabel }) {
   async function press(name) {
-    await until(() => evaluate(`(()=>{const button=Array.from(document.querySelectorAll('button,[role="button"]')).find(b=>(b.getAttribute('aria-label')===${JSON.stringify(name)}||b.textContent.trim()===${JSON.stringify(name)})&&b.getAttribute('aria-disabled')!=='true'&&!b.disabled);if(!button)return false;button.click();return true;})()`), 'Missing mobile button: ' + name);
+    let target;
+    await until(async () => {
+      target = await evaluate(`(()=>{const scope=document.querySelector('[role="dialog"]')||document;const button=Array.from(scope.querySelectorAll('button,[role="button"]')).find(b=>(b.getAttribute('aria-label')===${JSON.stringify(name)}||b.textContent.trim()===${JSON.stringify(name)})&&b.getBoundingClientRect().width>0&&!b.closest('[aria-hidden="true"]')&&b.getAttribute('aria-disabled')!=='true'&&!b.disabled);if(!button)return null;button.scrollIntoView({block:'center'});const r=button.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;const hit=document.elementFromPoint(x,y);return hit&&(hit===button||button.contains(hit))?{x,y}:null;})()`);
+      return !!target;
+    }, 'Missing mobile button: ' + name);
+    await command('Input.dispatchMouseEvent', { type: 'mousePressed', ...target, button: 'left', clickCount: 1 });
+    await command('Input.dispatchMouseEvent', { type: 'mouseReleased', ...target, button: 'left', clickCount: 1 });
   }
   async function fill(name, value) {
-    await until(() => evaluate(`(()=>{const input=Array.from(document.querySelectorAll('input[aria-label='+${JSON.stringify(JSON.stringify(name))}+']')).find(input=>input.getBoundingClientRect().width>0&&!input.closest('[aria-hidden="true"]'));if(!input)return false;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`), 'Missing mobile input: ' + name);
+    await until(() => evaluate(`(()=>{const input=Array.from(document.querySelectorAll('input[aria-label='+${JSON.stringify(JSON.stringify(name))}+'],textarea[aria-label='+${JSON.stringify(JSON.stringify(name))}+']')).find(input=>input.getBoundingClientRect().width>0&&!input.closest('[aria-hidden="true"]'));if(!input)return false;const prototype=input.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`), 'Missing mobile input: ' + name);
   }
-  async function signIn(role) {
-    await text('Welcome back'); await fill('Email', role + '@browser.example.test'); await fill('Password', password); await press('Sign in');
+  async function signIn(role, loginPassword = password) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await text('Welcome back'); await fill('Email', role + '@browser.example.test'); await fill('Password', loginPassword); await press('Sign in');
+      await until(() => evaluate(`/Client workspace|Worker workspace|Administrator accounts use|Too Many Requests/i.test(document.body.innerText)`), 'Mobile sign-in did not finish');
+      if (!await evaluate(`/Too Many Requests/i.test(document.body.innerText)`) || attempt === 1) return;
+      let remaining = Math.min(60, Math.max(1, mobileNetwork.loginRetryAfter || 60)) * 1000;
+      console.log('WAIT Mobile sign-in rate limit; respecting the server retry interval');
+      while (remaining > 0) { const pause = Math.min(30000, remaining); await new Promise(resolve => setTimeout(resolve, pause)); remaining -= pause; }
+    }
   }
   async function noOverflow() {
     if (await evaluate('document.documentElement.scrollWidth>window.innerWidth')) throw new Error('Mobile screen overflows horizontally');
   }
   await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  if (bookingsOnly) return require('./bookings.browser.cjs')({ command, evaluate, text, until, navigate, temp, pass, press, fill, signIn, noOverflow });
+  if (messagingOnly) return require('./messaging.browser.cjs')({ command, evaluate, text, until, navigate, temp, pass, press, fill, signIn, noOverflow, password, apiOrigin, mobileNetwork });
+  if (onboardingOnly) return require('./onboarding.browser.cjs')({ command, evaluate, text, until, navigate, temp, pass, press, fill, signIn, noOverflow, password, apiOrigin, mobileNetwork, documentFile, legacyLabel });
+  if (paymentsOnly) return require('./payments.browser.cjs')({ command, evaluate, text, until, navigate, temp, pass, press, fill, signIn, noOverflow, password, apiOrigin, mobileNetwork, legacyLabel });
+  if (settingsOnly) return require('./settings.browser.cjs')({ command, evaluate, text, until, navigate, temp, pass, press, fill, signIn, noOverflow, password, apiOrigin, mobileNetwork, photoFile, legacyLabel });
   await navigate('/'); await text('Welcome back');
   if (await evaluate(`document.querySelectorAll('a[href="/register"]').length`) !== 1) throw new Error('Registration link must appear once');
   await press('Sign in'); await text('Enter your email and password.'); await noOverflow();

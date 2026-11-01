@@ -14,8 +14,23 @@ export class ApiError extends Error {
 
 export type Session = { accessToken: string; expiresAt: number; origin: string };
 export type SessionStorage = { read(): Promise<string | null>; write(value: string): Promise<void>; remove(): Promise<void> };
-type Options = { method?: string; body?: unknown; signal?: AbortSignal };
+export type PushCleanup = { installation_id: string; installation_secret: string; binding_ids: string[] };
+type Options = { method?: string; body?: unknown; form?: FormData; signal?: AbortSignal; timeoutMs?: number; image?: boolean };
 type TokenData = { access_token: string; expires_in: number; token_type: string };
+
+function imageBase64(bytes: Uint8Array): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const chunks: string[] = [];
+  for (let start = 0; start < bytes.length; start += 24576) {
+    let chunk = '';
+    for (let offset = start; offset < Math.min(start + 24576, bytes.length); offset += 3) {
+      const a = bytes[offset], b = bytes[offset + 1] || 0, c = bytes[offset + 2] || 0;
+      chunk += alphabet[a >> 2] + alphabet[((a & 3) << 4) | (b >> 4)] + (offset + 1 < bytes.length ? alphabet[((b & 15) << 2) | (c >> 6)] : '=') + (offset + 2 < bytes.length ? alphabet[c & 63] : '=');
+    }
+    chunks.push(chunk);
+  }
+  return chunks.join('');
+}
 
 export function apiOrigin(value: string, development: boolean): string {
   let url: URL;
@@ -32,6 +47,7 @@ export class ApiClient {
   readonly origin: string;
   private session: Session | null = null;
   private epoch = 0;
+  private pushCleanup: PushCleanup | null = null;
   private storageQueue: Promise<void> = Promise.resolve();
   private refreshTask: Promise<void> | null = null;
   private storage: SessionStorage;
@@ -45,6 +61,9 @@ export class ApiClient {
   }
 
   get hasSession(): boolean { return this.session !== null; }
+  get sessionGeneration(): number { return this.epoch; }
+  setPushCleanup(value: PushCleanup | null): void { this.pushCleanup = value; }
+  disablePush(value: PushCleanup): Promise<unknown> { return this.send(mobilePath + '/push/disable', { method: 'POST', body: value }); }
 
   private storageOperation(action: () => Promise<void>): Promise<void> {
     const next = this.storageQueue.catch(() => {}).then(action);
@@ -56,20 +75,28 @@ export class ApiClient {
     if (!path.startsWith('/api/') || path.includes('..') || path.includes('://') || path.includes('#')) {
       throw new ApiError('Invalid API path.');
     }
+    if (options.form && options.body !== undefined) throw new ApiError('Choose one request body format.');
     const controller = new AbortController();
     const abort = () => controller.abort();
     options.signal?.addEventListener('abort', abort, { once: true });
     if (options.signal?.aborted) controller.abort();
-    const timer = setTimeout(abort, 20000);
+    const timer = setTimeout(abort, Math.min(60000, Math.max(1000, options.timeoutMs || 20000)));
     try {
       // Native browser fetch must not receive this ApiClient as its receiver.
       const transport = this.transport;
       const response = await transport(this.origin + path, {
         method: options.method || 'GET', credentials: 'omit', redirect: 'error', signal: controller.signal,
-        headers: { Accept: 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        headers: { Accept: options.image ? 'image/jpeg,image/png,image/webp' : 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}),
           ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-        ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+        ...(options.form ? { body: options.form } : options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
       });
+      if (response.ok && options.image) {
+        const mime = response.headers.get('Content-Type')?.split(';')[0].toLowerCase();
+        if (!mime || !['image/jpeg', 'image/png', 'image/webp'].includes(mime) || Number(response.headers.get('Content-Length')) > 3 * 1024 * 1024) throw new ApiError('Unable to load this profile picture.', 502);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (!bytes.length || bytes.length > 3 * 1024 * 1024) throw new ApiError('Unable to load this profile picture.', 502);
+        return `data:${mime};base64,${imageBase64(bytes)}` as T;
+      }
       const data = await response.json().catch(() => null);
       if (!response.ok) {
         const errors = data?.errors && typeof data.errors === 'object' ? Object.values(data.errors).flat().filter(value => typeof value === 'string') : [];
@@ -179,14 +206,16 @@ export class ApiClient {
     }
   }
 
-  async signOut(): Promise<void> {
+  async signOut(notice?: string): Promise<void> {
     const token = this.session?.accessToken;
+    const push = this.pushCleanup;
     const epoch = ++this.epoch;
     await this.storageOperation(() => this.storage.remove());
     if (epoch !== this.epoch) return;
     this.session = null;
-    this.onSessionLost();
-    if (token) await this.send(authPath + '/logout', { method: 'POST' }, token).catch(() => {});
+    this.pushCleanup = null;
+    this.onSessionLost(notice);
+    await Promise.all([token ? this.send(authPath + '/logout', { method: 'POST' }, token).catch(() => {}) : undefined, push ? this.disablePush(push).catch(() => {}) : undefined]);
   }
 
   publicRequest<T>(path: '/api/appearance', signal?: AbortSignal): Promise<T> { return this.send<T>(path, { signal }); }

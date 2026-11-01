@@ -14,15 +14,20 @@ class QuotationController extends Controller
     public function propose(Request $request, int $requestId): JsonResponse
     {
         abort_unless($request->user()->role === 'worker', 403);
-        $data = $request->validate(['quoted_amount' => ['required', 'numeric', 'min:1', 'max:1000000', 'decimal:0,2'], 'quote_notes' => ['required', 'string', 'min:5', 'max:2000']]);
+        $data = $request->validate(['quoted_amount' => ['required', 'numeric', 'min:1', 'max:1000000', 'decimal:0,2'], 'quote_notes' => ['required', 'string', 'min:5', 'max:2000'],
+            'expected_quote_version' => ['sometimes', 'required', 'integer', 'min:0']]);
         DB::transaction(function () use ($request, $requestId, $data): void {
             $job = DB::table('service_requests')->where('request_id', $requestId)->lockForUpdate()->first();
             abort_unless($job, 404);
             $worker = DB::table('worker_profiles')->where('worker_id', $job->worker_id)->first();
             abort_unless((int) $worker->user_id === (int) $request->user()->user_id, 403);
             abort_unless(in_array($job->status, ['Pending', 'Accepted'], true), 422, 'Quotes can only be changed before work starts.');
+            if (array_key_exists('expected_quote_version', $data) && (int) $job->quote_version !== (int) $data['expected_quote_version']) {
+                throw ValidationException::withMessages(['expected_quote_version' => 'This quote has changed. Refresh and review it before sending another proposal.']);
+            }
             abort_if(DB::table('payments')->where('request_id', $requestId)->exists(), 409, 'A payment already exists for this booking.');
-            DB::table('service_requests')->where('request_id', $requestId)->update($data + [
+            DB::table('service_requests')->where('request_id', $requestId)->update([
+                'quoted_amount' => $data['quoted_amount'], 'quote_notes' => $data['quote_notes'],
                 'quote_status' => 'Proposed', 'quote_version' => $job->quote_version + 1, 'quote_accepted_at' => null, 'updated_at' => now(),
             ]);
             Notification::create(['user_id' => DB::table('client_profiles')->where('client_id', $job->client_id)->value('user_id'),

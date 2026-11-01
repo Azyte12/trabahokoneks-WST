@@ -73,10 +73,50 @@ class MobilePortalApiTest extends TestCase
     public static function protectedPaths(): array
     {
         return array_map(fn (string $path): array => [$path], ['/account/profile', '/workers', '/portal/overview',
-            '/notifications', '/conversations', '/requests/1/messages', '/client/address', '/client/saved-workers',
+            '/notifications', '/conversations', '/requests/1', '/requests/1/messages', '/client/address', '/client/saved-workers',
             '/client/requests', '/client/payments', '/client/payable-requests', '/worker/onboarding', '/worker/requests',
             '/worker/calendar', '/worker/reviews', '/worker/payments', '/worker/payout-account', '/worker/payouts',
             '/documents/1/download', '/profile-photos/1', '/reports']);
+    }
+
+    public function test_worker_payment_qr_only_identifies_an_owned_completed_payable_booking(): void
+    {
+        $client = $this->user();
+        $worker = $this->user('worker');
+        $booking = $this->booking($client, $worker, 'Completed');
+        $clientToken = $this->token($client);
+        $workerToken = $this->token($worker);
+        $workerPath = '/api/mobile/v1/worker/requests/'.$booking->request_id.'/payment-qr';
+        $clientPath = '/api/mobile/v1/client/payable-requests/'.$booking->request_id;
+        $this->callApi('GET', $workerPath, $workerToken)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('value', 'hanaply://payments?requestId='.$booking->request_id.'&v=1')->assertJsonPath('currency', 'PHP');
+        $this->callApi('GET', $clientPath.'?amount=1&payment_status=Paid', $clientToken)->assertOk()->assertJsonPath('request.total_amount', 500);
+        $this->callApi('GET', $workerPath, $this->token($this->user('worker')))->assertNotFound();
+        $this->callApi('GET', $clientPath, $this->token($this->user()))->assertNotFound();
+        $this->callApi('GET', $workerPath, $clientToken)->assertForbidden();
+        $this->callApi('GET', $clientPath, $workerToken)->assertForbidden();
+        $booking->update(['status' => 'In Progress']);
+        $this->callApi('GET', $workerPath, $workerToken)->assertUnprocessable();
+        $this->callApi('GET', $clientPath, $clientToken)->assertUnprocessable();
+        $booking->forceFill(['status' => 'Completed', 'quote_status' => 'Awaiting quote'])->save();
+        $this->callApi('GET', $workerPath, $workerToken)->assertUnprocessable();
+        $booking->forceFill(['quote_status' => 'Accepted', 'total_amount' => 0])->save();
+        $this->callApi('GET', $workerPath, $workerToken)->assertUnprocessable();
+        $this->assertDatabaseCount('payments', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_worker_payment_qr_rejects_settled_and_historical_payment_records(): void
+    {
+        $client = $this->user();
+        $worker = $this->user('worker');
+        $token = $this->token($worker);
+        foreach ([['Paid', 'online', 'Xendit'], ['Refunded', 'online', 'Xendit'], ['Pending', 'cash', null], ['Processing', 'online', 'PayMongo']] as [$status, $method, $provider]) {
+            $job = $this->booking($client, $worker, 'Completed');
+            DB::table('payments')->insert(['request_id' => $job->request_id, 'amount' => 500, 'payment_status' => $status, 'payment_method' => $method, 'payment_provider' => $provider, 'created_at' => now(), 'updated_at' => now()]);
+            $this->callApi('GET', '/api/mobile/v1/worker/requests/'.$job->request_id.'/payment-qr', $token)->assertConflict();
+        }
+        Http::assertNothingSent();
     }
 
     public function test_mobile_tokens_do_not_change_the_existing_portal_session_contract(): void
@@ -139,6 +179,51 @@ class MobilePortalApiTest extends TestCase
         $this->assertDatabaseHas('users', ['user_id' => $client->user_id, 'full_name' => 'Mobile Client']);
     }
 
+    public function test_request_details_are_private_and_return_the_current_quote_and_timezone(): void
+    {
+        $client = $this->user();
+        $worker = $this->user('worker');
+        $job = $this->booking($client, $worker);
+        $path = '/api/mobile/v1/requests/'.$job->request_id;
+        foreach ([$client, $worker] as $participant) {
+            $response = $this->callApi('GET', $path, $this->token($participant))->assertOk()
+                ->assertJsonPath('request.worker_name', $worker->full_name)->assertJsonPath('request.client_name', $client->full_name)
+                ->assertJsonPath('request.quote_status', 'Accepted')->assertJsonPath('request.submitted_rating', null);
+            $this->assertStringEndsWith('+00:00', $response->json('request.scheduled_date'));
+            $this->assertArrayNotHasKey('email', $response->json('request'));
+            $this->assertArrayNotHasKey('password_hash', $response->json('request'));
+        }
+        $this->callApi('GET', $path, $this->token($this->user()))->assertNotFound();
+        $this->callApi('GET', $path, $this->token($this->user('worker')))->assertNotFound();
+        $this->callApi('GET', $path, $this->token($this->user('admin')))->assertForbidden();
+    }
+
+    public function test_mobile_quote_revision_and_approval_must_match_the_reviewed_version(): void
+    {
+        $client = $this->user();
+        $worker = $this->user('worker');
+        $job = $this->booking($client, $worker, 'Accepted');
+        $job->update(['quote_status' => 'Awaiting quote', 'quote_version' => 0]);
+        $workerToken = $this->token($worker);
+        $clientToken = $this->token($client);
+        $quotePath = '/api/mobile/v1/worker/requests/'.$job->request_id.'/quote';
+        $proposal = ['quoted_amount' => 700, 'quote_notes' => 'Repair including materials', 'expected_quote_version' => 0];
+        $this->callApi('PUT', $quotePath, $workerToken, $proposal)->assertOk();
+        $this->callApi('PUT', $quotePath, $workerToken, $proposal)->assertUnprocessable();
+        $this->callApi('PUT', $quotePath, $workerToken, array_replace($proposal, ['quoted_amount' => 800, 'expected_quote_version' => 1]))->assertOk();
+        $acceptPath = '/api/mobile/v1/client/requests/'.$job->request_id.'/quote/accept';
+        $this->callApi('POST', $acceptPath, $clientToken, ['quote_version' => 1])->assertUnprocessable();
+        $this->callApi('GET', '/api/mobile/v1/requests/'.$job->request_id, $clientToken)->assertJsonPath('request.quote_version', 2);
+        $this->callApi('POST', $acceptPath, $clientToken, ['quote_version' => 2])->assertOk();
+        $this->assertDatabaseHas('service_requests', ['request_id' => $job->request_id, 'total_amount' => 800, 'quote_status' => 'Accepted']);
+        $statusPath = '/api/mobile/v1/worker/requests/'.$job->request_id.'/status';
+        $this->callApi('PATCH', $statusPath, $workerToken, ['status' => 'In Progress'])->assertOk();
+        $this->callApi('PATCH', $statusPath, $workerToken, ['status' => 'Completed'])->assertOk();
+        $this->callApi('POST', '/api/mobile/v1/client/requests/'.$job->request_id.'/review', $clientToken, ['rating_score' => 5, 'review_comment' => 'Excellent service'])->assertCreated();
+        $this->callApi('GET', '/api/mobile/v1/requests/'.$job->request_id, $clientToken)->assertJsonPath('request.submitted_rating', 5);
+        Http::assertNothingSent();
+    }
+
     public function test_messages_are_shared_between_mobile_and_web_and_stay_private(): void
     {
         $client = $this->user();
@@ -150,6 +235,48 @@ class MobilePortalApiTest extends TestCase
         $this->callApi('GET', $path, $this->token($this->user()))->assertForbidden();
         $this->actingAs($worker, 'web')->getJson('/api/requests/'.$booking->request_id.'/messages')->assertOk()->assertJsonCount(1, 'data');
         $this->assertDatabaseCount('booking_messages', 1);
+    }
+
+    public function test_mobile_message_retries_create_one_message_and_one_notification(): void
+    {
+        $client = $this->user();
+        $worker = $this->user('worker');
+        $job = $this->booking($client, $worker);
+        $path = '/api/mobile/v1/requests/'.$job->request_id.'/messages';
+        $token = $this->token($client);
+        $body = ['body' => 'Please confirm our appointment.', 'client_message_id' => 'e268170a-afbc-4ca4-b22e-05b42b8329a3'];
+        $id = $this->callApi('POST', $path, $token, $body)->assertCreated()->json('data.message_id');
+        $this->callApi('POST', $path, $token, $body)->assertOk()->assertJsonPath('data.message_id', $id);
+        $this->assertDatabaseCount('booking_messages', 1);
+        $this->assertDatabaseCount('notifications', 1);
+        $this->assertDatabaseHas('notifications', ['user_id' => $worker->user_id, 'notification_type' => 'message', 'is_read' => false]);
+        $this->callApi('POST', $path, $token, array_replace($body, ['body' => 'Different text']))->assertConflict();
+        $this->callApi('POST', $path, $token, array_replace($body, ['client_message_id' => 'not-a-uuid']))->assertUnprocessable();
+        $this->callApi('POST', $path, $this->token($this->user()), $body)->assertForbidden();
+        $this->callApi('GET', $path, $this->token($worker))->assertJsonPath('data.0.sender_id', $client->user_id);
+        $this->callApi('POST', $path, $this->token($worker), $body)->assertCreated();
+        $other = $this->booking($client, $worker);
+        $this->callApi('POST', '/api/mobile/v1/requests/'.$other->request_id.'/messages', $token, $body)->assertCreated();
+        $this->assertDatabaseCount('booking_messages', 3);
+        Http::assertNothingSent();
+    }
+
+    public function test_mobile_read_acknowledgement_preserves_later_and_other_notifications(): void
+    {
+        $client = $this->user();
+        $worker = $this->user('worker');
+        $job = $this->booking($client, $worker);
+        $clientToken = $this->token($client);
+        $workerToken = $this->token($worker);
+        $path = '/api/mobile/v1/requests/'.$job->request_id.'/messages';
+        $this->callApi('POST', $path, $workerToken, ['body' => 'First message'])->assertCreated();
+        $cutoff = $this->callApi('GET', $path, $clientToken)->assertOk()->json('read_through_notification_id');
+        $this->callApi('POST', $path, $workerToken, ['body' => 'Later message'])->assertCreated();
+        $this->callApi('POST', $path, $clientToken, ['body' => 'Reply to Worker'])->assertCreated();
+        $this->callApi('PATCH', $path.'/read', $clientToken, ['through_notification_id' => $cutoff])->assertOk();
+        $this->callApi('GET', '/api/mobile/v1/notifications', $clientToken)->assertJsonPath('unread_count', 1);
+        $this->callApi('GET', '/api/mobile/v1/notifications', $workerToken)->assertJsonPath('unread_count', 1);
+        $this->assertDatabaseHas('notifications', ['notification_id' => $cutoff, 'is_read' => true]);
     }
 
     public function test_private_photos_use_mobile_routes_and_tokens_and_never_expose_storage_paths(): void
@@ -199,6 +326,28 @@ class MobilePortalApiTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_native_payment_tables_have_stable_ten_row_pages_and_preserve_web_defaults(): void
+    {
+        $client = $this->user();
+        $worker = $this->user('worker');
+        for ($index = 0; $index < 11; $index++) {
+            $this->booking($client, $worker, 'Completed');
+        }
+        $this->booking($this->user(), $this->user('worker'), 'Completed');
+        $clientToken = $this->token($client);
+        $workerToken = $this->token($worker);
+        foreach ([['client', $clientToken], ['worker', $workerToken]] as [$role, $token]) {
+            $path = '/api/mobile/v1/'.$role.'/payments';
+            $first = $this->callApi('GET', $path.'?per_page=10', $token)->assertOk()->assertHeaderContains('Cache-Control', 'no-store')->assertJsonPath('total', 11)->assertJsonCount(10, 'data')->json('data');
+            $last = $this->callApi('GET', $path.'?per_page=10&page=2', $token)->assertOk()->assertJsonCount(1, 'data')->json('data.0.request_id');
+            $this->assertNotContains($last, array_column($first, 'request_id'));
+            $this->callApi('GET', $path, $token)->assertOk()->assertJsonPath('per_page', 20);
+            $this->callApi('GET', $path.'?per_page=51', $token)->assertUnprocessable();
+        }
+        $this->callApi('GET', '/api/mobile/v1/client/payable-requests', $clientToken)->assertOk()->assertHeaderContains('Cache-Control', 'no-store')->assertJsonCount(10, 'data');
+        Http::assertNothingSent();
+    }
+
     public function test_worker_account_setup_and_unverified_availability_rules_are_shared_with_web(): void
     {
         $worker = $this->user('worker');
@@ -211,6 +360,145 @@ class MobilePortalApiTest extends TestCase
         $this->callApi('PATCH', '/api/mobile/v1/worker/availability', $token, ['is_available' => true])->assertUnprocessable();
         $this->callApi('GET', '/api/mobile/v1/client/requests', $token)->assertForbidden();
         $this->assertDatabaseCount('worker_payout_attempts', 0);
+    }
+
+    public function test_mobile_profile_edits_reject_stale_snapshots(): void
+    {
+        $worker = $this->user('worker');
+        $category = SkillCategory::factory()->create();
+        $token = $this->token($worker);
+        $path = '/api/mobile/v1/worker/onboarding';
+        $revision = $this->callApi('GET', $path, $token)->assertOk()->assertHeaderContains('Cache-Control', 'no-store')->json('profile_revision');
+        $body = ['bio' => 'Local electrical repairs', 'base_rate' => 700, 'operating_radius_km' => 10, 'years_experience' => 2,
+            'latitude' => 12.75, 'longitude' => 121.49, 'skills' => [$category->category_id], 'expected_revision' => $revision];
+        $this->callApi('PUT', $path, $token, $body)->assertOk();
+        $this->callApi('PUT', $path, $token, array_replace($body, ['base_rate' => 900]))->assertConflict();
+        $latest = $this->callApi('GET', $path, $token)->assertOk()->assertJsonPath('worker.base_rate', '700.00')->assertJsonPath('worker.is_available', false)->json('profile_revision');
+        $this->assertNotSame($revision, $latest);
+        $this->callApi('PUT', $path, $token, array_replace($body, ['expected_revision' => $latest, 'latitude' => 91]))->assertUnprocessable();
+    }
+
+    public function test_native_account_edits_preserve_service_details_and_reject_stale_changes(): void
+    {
+        $worker = $this->user('worker');
+        $token = $this->token($worker);
+        $path = '/api/mobile/v1/account/profile';
+        $revision = $this->callApi('GET', $path, $token)->assertOk()->assertHeaderContains('Cache-Control', 'no-store')->json('profile_revision');
+        $body = ['full_name' => $worker->full_name, 'contact_number' => '09123456789', 'expected_revision' => $revision];
+        $this->callApi('PATCH', $path, $token, $body)->assertOk();
+        $this->assertSame('Verified', $worker->workerProfile->fresh()->verification_status);
+        $this->callApi('PATCH', $path, $token, array_replace($body, ['full_name' => 'Stale Name']))->assertConflict();
+        $latest = $this->callApi('GET', $path, $token)->json('profile_revision');
+        $this->callApi('PATCH', $path, $token, array_replace($body, ['full_name' => 'Reviewed New Name', 'expected_revision' => $latest]))->assertOk();
+        $this->assertSame('Pending', $worker->workerProfile->fresh()->verification_status);
+        $this->assertFalse($worker->workerProfile->fresh()->is_available);
+        $this->assertEquals(500, $worker->workerProfile->fresh()->base_rate);
+    }
+
+    public function test_native_address_and_working_hours_forms_reject_stale_saves(): void
+    {
+        $client = $this->user();
+        $worker = $this->user('worker');
+        $clientToken = $this->token($client);
+        $workerToken = $this->token($worker);
+        $addressPath = '/api/mobile/v1/client/address';
+        $revision = $this->callApi('GET', $addressPath, $clientToken)->json('address_revision');
+        $body = ['address_details' => 'Test street', 'barangay' => 'Anilao', 'municipality' => 'Bongabong', 'province' => 'Oriental Mindoro', 'latitude' => 0, 'longitude' => 0, 'expected_revision' => $revision];
+        $this->callApi('PUT', $addressPath, $clientToken, $body)->assertOk();
+        $this->callApi('PUT', $addressPath, $clientToken, array_replace($body, ['address_details' => 'Stale address']))->assertConflict();
+        $this->callApi('GET', $addressPath, $clientToken)->assertJsonPath('location.address_details', 'Test street');
+        $calendar = '/api/mobile/v1/worker/calendar?month=2026-11';
+        $revision = $this->callApi('GET', $calendar, $workerToken)->json('availability_revision');
+        $hours = ['availability' => [['day_of_week' => 1, 'start_time' => '08:00', 'end_time' => '17:00']], 'expected_revision' => $revision];
+        $this->callApi('PUT', '/api/mobile/v1/worker/schedule', $workerToken, $hours)->assertOk();
+        $this->callApi('PUT', '/api/mobile/v1/worker/schedule', $workerToken, ['availability' => [], 'expected_revision' => $revision])->assertConflict();
+        $this->callApi('GET', $calendar, $workerToken)->assertJsonCount(1, 'availability');
+        $this->callApi('PUT', '/api/mobile/v1/worker/schedule', $workerToken, ['availability' => [['day_of_week' => 2, 'start_time' => '08:00', 'end_time' => '17:00', 'worker_id' => 999]]])->assertUnprocessable();
+        $this->callApi('GET', $calendar, $workerToken)->assertJsonCount(1, 'availability');
+        $job = $this->booking($client, $worker);
+        $job->update(['scheduled_date' => '2026-10-31 16:15:00']);
+        $this->callApi('GET', $calendar, $workerToken)->assertJsonCount(1, 'jobs')->assertJsonPath('jobs.0.request_id', $job->request_id);
+        $this->callApi('GET', '/api/mobile/v1/worker/calendar?month=2026-10', $workerToken)->assertJsonCount(0, 'jobs');
+    }
+
+    public function test_native_password_change_revokes_current_and_other_tokens(): void
+    {
+        $client = $this->user();
+        $first = $this->token($client);
+        $second = $this->token($client);
+        $this->callApi('POST', '/api/mobile/v1/account/password', $first, ['current_password' => 'incorrect', 'password' => 'Replacement-password-123!', 'password_confirmation' => 'Replacement-password-123!'])->assertUnprocessable();
+        $this->callApi('POST', '/api/mobile/v1/account/password', $first, ['current_password' => $this->password, 'password' => 'Replacement-password-123!', 'password_confirmation' => 'Replacement-password-123!'])->assertOk();
+        foreach ([$first, $second] as $token) {
+            $this->callApi('GET', '/api/mobile/v1/account/profile', $token)->assertUnauthorized();
+        }
+        $this->callApi('POST', '/api/v1/auth/login', body: ['email' => $client->email, 'password' => $this->password])->assertUnauthorized();
+        $this->callApi('POST', '/api/v1/auth/login', body: ['email' => $client->email, 'password' => 'Replacement-password-123!'])->assertOk();
+    }
+
+    public function test_native_reviews_and_support_history_are_private_and_paginated(): void
+    {
+        $client = $this->user();
+        $worker = $this->user('worker');
+        $admin = $this->user('admin');
+        $outsider = $this->user('worker');
+        $clientToken = $this->token($client);
+        $workerToken = $this->token($worker);
+        for ($index = 0; $index < 11; $index++) {
+            $job = $this->booking($client, $worker, 'Completed');
+            DB::table('ratings_reviews')->insert(['request_id' => $job->request_id, 'client_id' => $job->client_id, 'worker_id' => $job->worker_id, 'rating_score' => 4, 'review_comment' => 'Mobile review', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $this->callApi('GET', '/api/mobile/v1/worker/reviews?per_page=10', $workerToken)->assertOk()->assertJsonPath('total', 11)->assertJsonCount(10, 'data');
+        $this->callApi('GET', '/api/mobile/v1/worker/reviews?per_page=10&page=2', $workerToken)->assertJsonCount(1, 'data');
+        $this->callApi('GET', '/api/mobile/v1/worker/reviews?per_page=10', $this->token($outsider))->assertJsonCount(0, 'data');
+        $this->callApi('GET', '/api/mobile/v1/worker/reviews', $clientToken)->assertForbidden();
+        $body = ['request_id' => $job->request_id, 'report_category' => 'Service issue', 'description' => 'Please review the service provided.'];
+        $this->callApi('POST', '/api/mobile/v1/reports', $this->token($outsider), $body)->assertNotFound();
+        $this->callApi('POST', '/api/mobile/v1/reports', $clientToken, $body)->assertCreated();
+        $this->callApi('GET', '/api/mobile/v1/reports', $clientToken)->assertJsonCount(1, 'data');
+        $this->callApi('GET', '/api/mobile/v1/reports', $workerToken)->assertJsonCount(0, 'data');
+        $this->assertSame(1, DB::table('notifications')->where('user_id', $admin->user_id)->where('notification_type', 'support')->count());
+    }
+
+    public function test_a_failed_support_notification_does_not_leave_a_partial_report(): void
+    {
+        $client = $this->user();
+        $worker = $this->user('worker');
+        $this->user('admin');
+        $job = $this->booking($client, $worker);
+        $token = $this->token($client);
+        DB::statement("CREATE TRIGGER reject_support BEFORE INSERT ON notifications WHEN NEW.notification_type = 'support' BEGIN SELECT RAISE(ABORT, 'simulated notification failure'); END");
+        $this->callApi('POST', '/api/mobile/v1/reports', $token, ['request_id' => $job->request_id, 'report_category' => 'Other', 'description' => 'Please review this service issue.'])->assertStatus(500);
+        $this->assertDatabaseCount('reports', 0);
+        $this->assertDatabaseCount('notifications', 0);
+    }
+
+    public function test_mobile_document_retries_preserve_admin_decisions_and_private_files(): void
+    {
+        Storage::fake('local');
+        $this->user('admin');
+        $worker = $this->user('worker');
+        $token = $this->token($worker);
+        $uploadId = '0926e4b7-583d-49cc-bf89-47fc1a1307fe';
+        $upload = function (string $contents = "%PDF-1.4\nIdentity document\n%%EOF\n") use ($token, $uploadId): TestResponse {
+            Auth::setDefaultDriver('web');
+
+            return $this->withHeaders(['Authorization' => 'Bearer '.$token, 'Accept' => 'application/json'])->post('/api/mobile/v1/worker/documents', [
+                'document_type' => 'Government ID', 'client_upload_id' => $uploadId, 'file' => UploadedFile::fake()->createWithContent('identity.pdf', $contents)]);
+        };
+        $id = $upload()->assertCreated()->json('document_id');
+        $worker->workerProfile()->update(['verification_status' => 'Verified', 'is_available' => true]);
+        DB::table('worker_documents')->where('document_id', $id)->update(['review_status' => 'Approved']);
+        $upload()->assertOk()->assertJsonPath('document_id', $id);
+        $upload("%PDF-1.4\nDifferent document\n%%EOF\n")->assertConflict();
+        $this->assertDatabaseCount('worker_documents', 1);
+        $this->assertDatabaseCount('notifications', 1);
+        $this->assertCount(1, Storage::disk('local')->allFiles());
+        $this->assertDatabaseHas('worker_profiles', ['worker_id' => $worker->workerProfile->worker_id, 'verification_status' => 'Verified', 'is_available' => true]);
+        $response = $this->callApi('GET', '/api/mobile/v1/worker/onboarding', $token)->assertOk();
+        foreach (['file_path', 'upload_sha256', 'client_upload_id'] as $field) {
+            $this->assertArrayNotHasKey($field, $response->json('documents.0'));
+        }
+        $this->callApi('GET', '/api/mobile/v1/documents/'.$id.'/download', $this->token($this->user('worker')))->assertForbidden();
     }
 
     public function test_logout_password_change_and_suspension_revoke_mobile_access(): void

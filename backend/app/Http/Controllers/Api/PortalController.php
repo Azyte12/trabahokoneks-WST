@@ -11,19 +11,29 @@ use Illuminate\Validation\Rule;
 
 class PortalController extends Controller
 {
+    private function addressRevision(int $clientId): string
+    {
+        return hash('sha256', DB::table('service_locations')->where('client_id', $clientId)->orderBy('location_id')->get()->toJson());
+    }
+
     public function address(Request $request): JsonResponse
     {
         abort_unless($request->user()->role === 'client', 403);
         $clientId = $request->user()->clientProfile()->value('client_id');
         abort_unless($clientId, 422, 'Client profile is missing.');
         if ($request->isMethod('get')) {
-            return response()->json(['location' => DB::table('service_locations')->where('client_id', $clientId)->orderByDesc('is_default')->orderBy('location_id')->first()]);
+            return response()->json(['location' => DB::table('service_locations')->where('client_id', $clientId)->orderByDesc('is_default')->orderBy('location_id')->first(), 'address_revision' => $this->addressRevision($clientId)])->header('Cache-Control', 'private, no-store');
         }
         $data = $request->validate(['address_details' => ['required', 'string', 'max:255'], 'barangay' => ['required', 'string', 'max:100'],
             'municipality' => ['required', 'string', 'max:100'], 'province' => ['required', 'string', 'max:100'],
-            'latitude' => ['required', 'numeric', 'between:-90,90'], 'longitude' => ['required', 'numeric', 'between:-180,180']]);
+            'latitude' => ['required', 'numeric', 'between:-90,90'], 'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'expected_revision' => ['sometimes', 'required', 'string', 'regex:/^[a-f0-9]{64}$/']]);
         DB::transaction(function () use ($clientId, $data): void {
             DB::table('client_profiles')->where('client_id', $clientId)->lockForUpdate()->first();
+            if (isset($data['expected_revision'])) {
+                abort_unless(hash_equals($this->addressRevision($clientId), $data['expected_revision']), 409, 'Your saved address changed. Close and reopen the latest address before saving.');
+            }
+            unset($data['expected_revision']);
             $location = DB::table('service_locations')->where('client_id', $clientId)->where('is_default', true)->first();
             if ($location) {
                 DB::table('service_locations')->where('location_id', $location->location_id)->update($data + ['updated_at' => now()]);
@@ -62,11 +72,12 @@ class PortalController extends Controller
     public function reviews(Request $request): JsonResponse
     {
         abort_unless($request->user()->role === 'worker', 403);
+        $data = $request->validate(['per_page' => ['sometimes', 'integer', 'between:1,50']]);
 
         return response()->json(DB::table('ratings_reviews as rr')->join('client_profiles as cp', 'cp.client_id', '=', 'rr.client_id')
             ->join('users as u', 'u.user_id', '=', 'cp.user_id')
             ->where('rr.worker_id', $request->user()->workerProfile()->value('worker_id'))
-            ->select('rr.*', 'u.full_name as client_name')->orderByDesc('rr.review_id')->paginate(20));
+            ->select('rr.*', 'u.full_name as client_name')->orderByDesc('rr.review_id')->paginate($data['per_page'] ?? 20))->header('Cache-Control', 'private, no-store');
     }
 
     public function saved(Request $request): JsonResponse
@@ -124,12 +135,14 @@ class PortalController extends Controller
             ->where('sr.request_id', $data['request_id'])->first(['cp.user_id as client_user_id', 'wp.user_id as worker_user_id']);
         abort_unless($job && in_array((int) $request->user()->user_id, [(int) $job->client_user_id, (int) $job->worker_user_id], true), 404);
         $target = (int) $request->user()->user_id === (int) $job->client_user_id ? $job->worker_user_id : $job->client_user_id;
-        DB::table('reports')->insert($data + ['reported_by' => $request->user()->user_id, 'reported_user_id' => $target,
-            'report_status' => 'Open', 'created_at' => now(), 'updated_at' => now()]);
-        foreach (DB::table('users')->where('role', 'admin')->where('account_status', 'active')->pluck('user_id') as $adminId) {
-            Notification::create(['user_id' => $adminId, 'notification_type' => 'support', 'title' => 'New support report',
-                'message' => 'A '.$data['report_category'].' report was submitted for request #'.$data['request_id'].'.', 'related_request_id' => $data['request_id']]);
-        }
+        DB::transaction(function () use ($request, $data, $target): void {
+            DB::table('reports')->insert($data + ['reported_by' => $request->user()->user_id, 'reported_user_id' => $target,
+                'report_status' => 'Open', 'created_at' => now(), 'updated_at' => now()]);
+            foreach (DB::table('users')->where('role', 'admin')->where('account_status', 'active')->pluck('user_id') as $adminId) {
+                Notification::create(['user_id' => $adminId, 'notification_type' => 'support', 'title' => 'New support report',
+                    'message' => 'A '.$data['report_category'].' report was submitted for request #'.$data['request_id'].'.', 'related_request_id' => $data['request_id']]);
+            }
+        });
 
         return response()->json(['message' => 'Report submitted to Admins.'], 201);
     }

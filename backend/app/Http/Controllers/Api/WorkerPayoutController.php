@@ -163,7 +163,8 @@ class WorkerPayoutController extends Controller
     {
         abort_if(config('xendit.livemode'), 503, 'Live payouts are disabled.');
         $worker = $this->worker($request);
-        $payout = $this->payouts->request($paymentId, $worker->worker_id);
+        $data = $request->validate(['expected_account_revision' => ['sometimes', 'required', 'integer', 'min:1']]);
+        $payout = $this->payouts->request($paymentId, $worker->worker_id, $data['expected_account_revision'] ?? null);
 
         return response()->json(['message' => 'Payout requested for Admin review and Xendit sandbox sending.', 'payout_id' => $payout->id, 'status' => $payout->status]);
     }

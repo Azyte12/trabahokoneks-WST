@@ -24,6 +24,23 @@ class ProfilePhotoTest extends TestCase
         return UploadedFile::fake()->createWithContent('avatar.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='));
     }
 
+    public function test_stale_photo_replacement_and_removal_preserve_the_latest_private_file(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->postJson('/api/account/photo', ['photo' => $this->picture(), 'expected_avatar_version' => null])->assertOk();
+        $path = $user->fresh()->profile_photo_path;
+        $version = substr(hash('sha256', $path), 0, 16);
+        $this->postJson('/api/account/photo', ['photo' => $this->picture(), 'expected_avatar_version' => null])->assertConflict();
+        $this->deleteJson('/api/account/photo', ['expected_avatar_version' => null])->assertConflict();
+        $this->assertSame([$path], Storage::disk('local')->allFiles('profile-photos'));
+        $this->postJson('/api/account/photo', ['photo' => $this->picture(), 'expected_avatar_version' => $version])->assertOk();
+        $latest = $user->fresh()->profile_photo_path;
+        $this->deleteJson('/api/account/photo', ['expected_avatar_version' => $version])->assertConflict();
+        Storage::disk('local')->assertExists($latest);
+        $this->deleteJson('/api/account/photo', ['expected_avatar_version' => substr(hash('sha256', $latest), 0, 16)])->assertOk();
+        $this->assertCount(0, Storage::disk('local')->allFiles('profile-photos'));
+    }
+
     public function test_every_role_can_replace_and_remove_only_their_own_picture(): void
     {
         foreach (['client', 'worker', 'admin'] as $role) {

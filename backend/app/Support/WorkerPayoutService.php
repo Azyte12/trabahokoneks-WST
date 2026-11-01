@@ -25,9 +25,9 @@ class WorkerPayoutService
         abort_unless($worker && $worker->verification_status === 'Verified' && $worker->account_status === 'active', 422, 'The Worker must have an active, verified profile.');
     }
 
-    public function request(int $paymentId, int $workerId): object
+    public function request(int $paymentId, int $workerId, ?int $expectedAccountRevision = null): object
     {
-        return DB::transaction(function () use ($paymentId, $workerId): object {
+        return DB::transaction(function () use ($paymentId, $workerId, $expectedAccountRevision): object {
             $payment = DB::table('payments')->where('payment_id', $paymentId)->lockForUpdate()->first();
             abort_unless($payment, 404);
             $job = DB::table('service_requests')->where('request_id', $payment->request_id)->where('worker_id', $workerId)->first();
@@ -35,6 +35,7 @@ class WorkerPayoutService
             $this->eligible($payment, $job);
             $account = DB::table('worker_payout_accounts')->where('worker_id', $workerId)->lockForUpdate()->first();
             abort_unless($account && $account->verification_status === 'Verified', 422, 'Register your GCash account and have it reviewed before requesting a payout.');
+            abort_if($expectedAccountRevision !== null && (int) $account->revision !== $expectedAccountRevision, 409, 'Your receiving account changed. Close and reopen the payout details before confirming.');
             $this->transfers->recipient($account);
             $existing = DB::table('worker_payouts')->where('payment_id', $paymentId)->lockForUpdate()->first();
             if ($existing && ! in_array($existing->status, ['Cancelled', 'Failed'], true)) {

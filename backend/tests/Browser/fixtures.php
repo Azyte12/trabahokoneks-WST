@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Notification;
 use App\Models\SkillCategory;
 use App\Models\User;
 use App\Support\XenditClient;
@@ -38,13 +39,81 @@ foreach (['admin', 'worker', 'client'] as $role) {
 SkillCategory::factory()->create(['category_name' => 'Electrical Repair']);
 if (getenv('HANAPLY_BROWSER_MOBILE') === '1') {
     for ($index = 1; $index <= 3; $index++) {
-        $worker = User::factory()->create(['role' => 'worker', 'full_name' => 'Mobile Tradesperson '.$index])->workerProfile()->create([
-            'verification_status' => 'Verified', 'is_available' => true, 'base_rate' => 350 + $index * 100,
-            'latitude' => 12.75 + $index / 100, 'longitude' => 121.49 + $index / 100, 'years_experience' => $index,
-        ]);
+        $worker = User::factory()->create(['role' => 'worker', 'full_name' => 'Mobile Tradesperson '.$index,
+            'email' => 'mobile-worker-'.$index.'@browser.example.test', 'password_hash' => Hash::make(getenv('HANAPLY_BROWSER_PASSWORD'))])->workerProfile()->create([
+                'verification_status' => 'Verified', 'is_available' => true, 'base_rate' => 350 + $index * 100,
+                'latitude' => 12.75 + $index / 100, 'longitude' => 121.49 + $index / 100, 'years_experience' => $index,
+            ]);
         DB::table('worker_skills')->insert(['worker_id' => $worker->worker_id, 'category_id' => SkillCategory::firstOrFail()->category_id,
             'years_experience' => $index, 'created_at' => now(), 'updated_at' => now()]);
+        if ($index === 1) {
+            for ($jobIndex = 1; $jobIndex <= 11; $jobIndex++) {
+                DB::table('service_requests')->insert(['worker_id' => $worker->worker_id, 'client_id' => User::where('role', 'client')->firstOrFail()->clientProfile->client_id,
+                    'category_id' => SkillCategory::firstOrFail()->category_id, 'job_description' => 'Historical mobile service '.$jobIndex,
+                    'service_address' => 'Bongabong', 'scheduled_date' => now()->subDays($jobIndex), 'completed_at' => now()->subDays($jobIndex),
+                    'status' => 'Completed', 'quote_status' => 'Legacy', 'total_amount' => 400, 'created_at' => now()->subDays($jobIndex), 'updated_at' => now()->subDays($jobIndex)]);
+            }
+        }
     }
+    if (getenv('HANAPLY_BROWSER_MOBILE_BOOKINGS') === '1') {
+        $worker = User::where('email', 'mobile-worker-1@browser.example.test')->firstOrFail()->workerProfile;
+        foreach (['Client cancellation fixture', 'Worker decline fixture'] as $description) {
+            DB::table('service_requests')->insert(['worker_id' => $worker->worker_id, 'client_id' => User::where('role', 'client')->firstOrFail()->clientProfile->client_id,
+                'category_id' => SkillCategory::firstOrFail()->category_id, 'job_description' => $description, 'service_address' => 'Bongabong',
+                'scheduled_date' => now()->addDays(10), 'status' => 'Pending', 'quote_status' => 'Awaiting quote', 'total_amount' => 450,
+                'created_at' => now(), 'updated_at' => now()]);
+        }
+    }
+}
+if (getenv('HANAPLY_BROWSER_MOBILE_ONBOARDING') === '1') {
+    $worker = User::where('email', 'worker@browser.example.test')->firstOrFail()->workerProfile;
+    for ($index = 1; $index <= 11; $index++) {
+        DB::table('worker_documents')->insert(['worker_id' => $worker->worker_id, 'document_type' => 'Other supporting document',
+            'file_path' => 'browser-history/document-'.$index.'.pdf', 'review_status' => 'Pending', 'created_at' => now(), 'updated_at' => now()]);
+    }
+}
+if (getenv('HANAPLY_BROWSER_MOBILE_SETTINGS') === '1') {
+    $client = User::where('email', 'client@browser.example.test')->firstOrFail();
+    $worker = User::where('email', 'mobile-worker-1@browser.example.test')->firstOrFail();
+    for ($index = 1; $index <= 11; $index++) {
+        DB::table('service_requests')->where('request_id', $index)->update(['scheduled_date' => now('Asia/Manila')->startOfMonth()->subDays($index)->utc()]);
+        DB::table('ratings_reviews')->insert(['request_id' => $index, 'client_id' => $client->clientProfile->client_id, 'worker_id' => $worker->workerProfile->worker_id,
+            'rating_score' => 4, 'review_comment' => 'Review history '.$index, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('reports')->insert(['request_id' => $index, 'reported_by' => $client->user_id, 'reported_user_id' => $worker->user_id,
+            'report_category' => 'Other', 'description' => 'Resolved report history '.$index, 'report_status' => 'Resolved', 'resolution_notes' => 'Historical fixture resolved', 'resolved_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+    }
+    $scheduled = now('Asia/Manila')->startOfMonth()->addDays(14)->setTime(10, 0)->utc();
+    for ($index = 1; $index <= 12; $index++) {
+        DB::table('service_requests')->insert(['worker_id' => $worker->workerProfile->worker_id, 'client_id' => $client->clientProfile->client_id,
+            'category_id' => SkillCategory::firstOrFail()->category_id, 'job_description' => 'Calendar appointment '.$index, 'service_address' => 'Bongabong',
+            'scheduled_date' => $scheduled, 'status' => 'Pending', 'quote_status' => 'Awaiting quote', 'total_amount' => 450, 'created_at' => now(), 'updated_at' => now()]);
+    }
+}
+if (getenv('HANAPLY_BROWSER_MOBILE_PAYMENTS') === '1') {
+    foreach ([9 => ['cash', null, 'Pending'], 10 => ['online', 'PayMongo', 'Processing'], 8 => ['online', 'Xendit', 'Refunded']] as $requestId => [$method, $provider, $status]) {
+        DB::table('payments')->insert(['request_id' => $requestId, 'payment_method' => $method, 'payment_provider' => $provider,
+            'payment_status' => $status, 'amount' => 400, 'currency' => 'PHP', 'created_at' => now(), 'updated_at' => now()]);
+    }
+}
+if (getenv('HANAPLY_BROWSER_MOBILE_MESSAGING') === '1') {
+    $client = User::where('email', 'client@browser.example.test')->firstOrFail();
+    $worker = User::where('email', 'mobile-worker-1@browser.example.test')->firstOrFail();
+    for ($index = 1; $index <= 31; $index++) {
+        DB::table('booking_messages')->insert(['request_id' => 1, 'sender_id' => $worker->user_id, 'body' => 'History message '.str_pad((string) $index, 2, '0', STR_PAD_LEFT),
+            'created_at' => now()->subMinutes(40)->addSeconds($index), 'updated_at' => now()]);
+        Notification::create(['user_id' => $client->user_id, 'notification_type' => 'message', 'title' => 'New booking message', 'message' => 'A message for request #1.', 'related_request_id' => 1]);
+    }
+    for ($index = 1; $index <= 12; $index++) {
+        Notification::create(['user_id' => $client->user_id, 'notification_type' => 'request_status', 'title' => 'Booking status '.$index,
+            'message' => 'A service status update.', 'related_request_id' => (($index - 1) % 11) + 1]);
+    }
+    $outsider = User::factory()->create(['role' => 'client']);
+    $privateId = DB::table('service_requests')->insertGetId(['worker_id' => User::where('email', 'mobile-worker-2@browser.example.test')->firstOrFail()->workerProfile->worker_id,
+        'client_id' => $outsider->clientProfile()->create()->client_id, 'category_id' => SkillCategory::firstOrFail()->category_id,
+        'job_description' => 'Outside private booking', 'service_address' => 'Bongabong', 'scheduled_date' => now()->addDays(3), 'status' => 'Pending', 'total_amount' => 500,
+        'created_at' => now(), 'updated_at' => now()], 'request_id');
+    DB::table('booking_messages')->insert(['request_id' => $privateId, 'sender_id' => $outsider->user_id, 'body' => 'Outside private text', 'created_at' => now(), 'updated_at' => now()]);
+    Notification::create(['user_id' => $outsider->user_id, 'notification_type' => 'message', 'title' => 'Outside private alert', 'message' => 'Private update', 'related_request_id' => $privateId]);
 }
 if (getenv('HANAPLY_BROWSER_PAYOUTS') === '1' || getenv('HANAPLY_BROWSER_CHECKOUT') === '1') {
     $worker = User::where('role', 'worker')->firstOrFail()->workerProfile;

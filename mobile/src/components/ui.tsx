@@ -1,5 +1,5 @@
-import type { PropsWithChildren, ReactElement } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { useRef, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColors } from '../context/ThemeContext';
 import { foreground } from '../lib/theme';
@@ -28,11 +28,11 @@ export function Brand({ subtitle = 'Services close to home' }: { subtitle?: stri
   return <View style={[styles.row, { justifyContent: 'flex-start' }]}><View style={{ width: 44, height: 44, borderRadius: 13, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: foreground(colors.primary), fontSize: 25, fontWeight: '800' }}>H</Text></View><View><Text style={[styles.heading, { color: colors.text }]}>Hanaply</Text><Text style={[styles.small, { color: colors.muted }]}>{subtitle}</Text></View></View>;
 }
 
-export function Button({ title, onPress, disabled, busy, secondary = false, accessibilityLabel }: { title: string; onPress(): void; disabled?: boolean; busy?: boolean; secondary?: boolean; accessibilityLabel?: string }) {
+export function Button({ title, onPress, disabled, busy, secondary = false, accessibilityLabel, compact = false }: { title: string; onPress(): void; disabled?: boolean; busy?: boolean; secondary?: boolean; accessibilityLabel?: string; compact?: boolean }) {
   const colors = useColors();
   const text = secondary ? colors.text : foreground(colors.primary);
   return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel || title} accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }} disabled={disabled || busy} onPress={onPress}
-    style={({ pressed }) => [styles.button, { backgroundColor: secondary ? colors.surface : colors.primary, borderColor: secondary ? colors.border : colors.primary, opacity: disabled || busy ? 0.5 : pressed ? 0.8 : 1 }]}>
+    style={({ pressed }) => [styles.button, compact && { paddingHorizontal: 10, paddingVertical: 10, minHeight: 44 }, { backgroundColor: secondary ? colors.surface : colors.primary, borderColor: secondary ? colors.border : colors.primary, opacity: disabled || busy ? 0.5 : pressed ? 0.8 : 1 }]}>
     {busy && <ActivityIndicator color={text} size="small" />}<Text style={[styles.buttonText, { color: text }]}>{title}</Text>
   </Pressable>;
 }
@@ -49,10 +49,11 @@ export function Message({ children, error = false }: PropsWithChildren<{ error?:
 
 export function DataRow({ label, value }: { label: string; value: string | number }) {
   const colors = useColors();
-  return <View style={[styles.dataRow, { borderColor: colors.border }]}><Text style={[styles.text, { color: colors.muted, flex: 1 }]}>{label}</Text><Text selectable style={[styles.text, { color: colors.text, fontWeight: '600', flex: 1.2, textAlign: 'right' }]}>{value}</Text></View>;
+  return <View style={[styles.dataRow, { borderColor: colors.border }]}><Text style={[styles.text, { color: colors.muted, flex: 1, minWidth: 0 }]}>{label}</Text><Text selectable style={[styles.text, { color: colors.text, fontWeight: '600', flex: 1.2, minWidth: 0, textAlign: 'right' }]}>{value}</Text></View>;
 }
 
-export function Dialog({ title, children, onClose }: PropsWithChildren<{ title: string; onClose(): void }>) {
+export function Dialog({ title, children, onClose, busy = false, footer, followEnd = false }: PropsWithChildren<{ title: string; onClose(): void; busy?: boolean; footer?: ReactNode; followEnd?: boolean }>) {
   const colors = useColors();
-  return <Modal visible transparent animationType="fade" onRequestClose={onClose}><View style={styles.modalBackdrop}><View accessibilityViewIsModal style={[styles.modalBody, { backgroundColor: colors.surface }]}><Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>{title}</Text><ScrollView contentContainerStyle={styles.stack} keyboardShouldPersistTaps="handled">{children}</ScrollView><Button title="Close" secondary onPress={onClose} /></View></View></Modal>;
+  const scroll = useRef<ScrollViewInstance>(null);
+  return <Modal visible transparent animationType="fade" onRequestClose={() => { if (!busy) onClose(); }}><View style={styles.modalBackdrop}><View accessibilityViewIsModal style={[styles.modalBody, { backgroundColor: colors.surface }]}><Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>{title}</Text><ScrollView ref={scroll} onContentSizeChange={() => { if (followEnd) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: false })); }} contentContainerStyle={[styles.stack, { paddingRight: 8 }]} keyboardShouldPersistTaps="handled">{children}</ScrollView>{footer}<Button title="Close" secondary disabled={busy} onPress={onClose} /></View></View></Modal>;
 }

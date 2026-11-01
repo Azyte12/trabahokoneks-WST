@@ -14,6 +14,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class WorkerOnboardingController extends Controller
 {
+    private function revision(WorkerProfile $worker): string
+    {
+        return hash('sha256', json_encode([$worker->getAttributes(),
+            $worker->workerSkills()->orderBy('category_id')->get(['category_id', 'years_experience'])->toArray()], JSON_THROW_ON_ERROR));
+    }
+
     private function worker(Request $request): WorkerProfile
     {
         abort_unless($request->user()->role === 'worker', 403);
@@ -25,18 +31,19 @@ class WorkerOnboardingController extends Controller
 
     public function show(Request $request): JsonResponse
     {
-        $worker = $this->worker($request);
+        $worker = $this->worker($request)->refresh();
 
         return response()->json([
             'worker' => $worker,
+            'profile_revision' => $this->revision($worker),
             'skills' => $worker->workerSkills()->pluck('category_id'),
             'categories' => DB::table('skill_categories')->where('is_active', true)
                 ->orderBy('category_name')->get(['category_id', 'category_name']),
             'documents' => $worker->documents()->orderByDesc('document_id')
-                ->get(['document_id', 'document_type', 'review_status', 'created_at']),
+                ->get(['document_id', 'document_type', 'review_status', 'created_at', 'reviewed_at']),
             'is_complete' => $worker->isComplete(),
             'has_approved_identity' => $worker->hasApprovedIdentity(),
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function update(Request $request): JsonResponse
@@ -51,11 +58,15 @@ class WorkerOnboardingController extends Controller
             'longitude' => ['required', 'numeric', 'between:-180,180'],
             'skills' => ['required', 'array', 'min:1', 'max:30'],
             'skills.*' => ['required', 'integer', 'distinct', Rule::exists('skill_categories', 'category_id')->where('is_active', true)],
+            'expected_revision' => ['sometimes', 'required', 'string', 'regex:/^[a-f0-9]{64}$/'],
         ]);
         DB::transaction(function () use ($worker, $data): void {
             $worker = WorkerProfile::whereKey($worker->worker_id)->lockForUpdate()->firstOrFail();
+            if (isset($data['expected_revision'])) {
+                abort_unless(hash_equals($this->revision($worker), $data['expected_revision']), 409, 'Your profile changed while you were editing. Reload it and review the latest details before saving.');
+            }
             $skills = $data['skills'];
-            unset($data['skills']);
+            unset($data['skills'], $data['expected_revision']);
             $worker->fill($data);
             $existing = $worker->workerSkills()->pluck('category_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
             $submitted = collect($skills)->map(fn ($id) => (int) $id)->sort()->values()->all();
@@ -76,27 +87,45 @@ class WorkerOnboardingController extends Controller
         $data = $request->validate([
             'document_type' => ['required', Rule::in(['Government ID', 'Training certificate', 'Other supporting document'])],
             'file' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
+            'client_upload_id' => ['sometimes', 'required', 'uuid'],
         ]);
-        $path = $request->file('file')->store('worker-documents/'.$worker->worker_id, 'local');
-        abort_unless($path, 503, 'Document storage unavailable.');
+        $path = null;
         try {
-            DB::transaction(function () use ($worker, $data, $path): void {
+            $result = DB::transaction(function () use ($request, $worker, $data, &$path): array {
                 $worker = WorkerProfile::whereKey($worker->worker_id)->lockForUpdate()->firstOrFail();
-                $worker->documents()->create([
+                $uploadId = isset($data['client_upload_id']) ? strtolower($data['client_upload_id']) : null;
+                $checksum = $uploadId !== null ? hash_file('sha256', $request->file('file')->getRealPath()) : null;
+                abort_if($checksum === false, 503, 'Document could not be read.');
+                if ($uploadId !== null) {
+                    $existing = $worker->documents()->where('client_upload_id', $uploadId)->first();
+                    if ($existing) {
+                        abort_unless($existing->document_type === $data['document_type'] && hash_equals((string) $existing->upload_sha256, $checksum), 409, 'This upload identifier was already used for a different document.');
+
+                        return ['document_id' => $existing->document_id, 'created' => false];
+                    }
+                }
+                $path = $request->file('file')->store('worker-documents/'.$worker->worker_id, 'local');
+                abort_unless($path, 503, 'Document storage unavailable.');
+                $document = $worker->documents()->create([
                     'document_type' => $data['document_type'], 'file_path' => $path, 'review_status' => 'Pending',
+                    'client_upload_id' => $uploadId, 'upload_sha256' => $checksum,
                 ]);
                 $worker->update(['verification_status' => 'Pending', 'is_available' => false]);
                 foreach (DB::table('users')->where('role', 'admin')->where('account_status', 'active')->pluck('user_id') as $adminId) {
                     Notification::create(['user_id' => $adminId, 'notification_type' => 'document_submission', 'title' => 'Worker document ready for review',
                         'message' => 'Worker #'.$worker->worker_id.' submitted a '.$data['document_type'].'.']);
                 }
+
+                return ['document_id' => $document->document_id, 'created' => true];
             });
         } catch (\Throwable $exception) {
-            Storage::disk('local')->delete($path);
+            if ($path) {
+                Storage::disk('local')->delete($path);
+            }
             throw $exception;
         }
 
-        return response()->json(['message' => 'Private document uploaded for Admin review.'], 201);
+        return response()->json(['message' => 'Private document uploaded for Admin review.'] + (isset($data['client_upload_id']) ? ['document_id' => $result['document_id']] : []), $result['created'] ? 201 : 200);
     }
 
     public function download(Request $request, int $documentId): StreamedResponse

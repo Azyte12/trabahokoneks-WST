@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { ActivityIndicator, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useColors } from '../context/ThemeContext';
 import { api } from '../lib/api';
-import { initials, isBookable, matchingWorkers, pesos, type Sort } from '../lib/discovery';
+import { isBookable, matchingWorkers, pesos, type Sort } from '../lib/discovery';
 import type { Directory, Worker } from '../lib/types';
 import { Brand, Button, DataRow, Dialog, Input, Message, Page, styles } from './ui';
 import WorkerMap from './WorkerMap';
+import BookingDialog from './BookingDialog';
+import ProfileAvatar from './ProfileAvatar';
 
 export default function DiscoveryScreen() {
   const colors = useColors();
@@ -13,6 +16,7 @@ export default function DiscoveryScreen() {
   const [search, setSearch] = useState(''), [category, setCategory] = useState('All trades'), [sort, setSort] = useState<Sort>('ranking');
   const [savedOnly, setSavedOnly] = useState(false), [page, setPage] = useState(1), [selected, setSelected] = useState<Worker | null>(null);
   const [loading, setLoading] = useState(true), [error, setError] = useState(''), [saving, setSaving] = useState<number | null>(null);
+  const [booking, setBooking] = useState<Worker | null>(null);
   const version = useRef(0);
   const load = useCallback(async (signal?: AbortSignal) => {
     const current = ++version.current;
@@ -23,9 +27,7 @@ export default function DiscoveryScreen() {
     } catch (e) { if (!signal?.aborted && current === version.current) setError(e instanceof Error ? e.message : 'Unable to load workers.'); }
     finally { if (!signal?.aborted && current === version.current) setLoading(false); }
   }, []);
-  // Initial loading is already true; load updates state only after the API settles.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort(); }, [load]);
+  useFocusEffect(useCallback(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort(); }, [load]));
   const refresh = () => { setLoading(true); setError(''); void load(); };
   const workers = useMemo(() => matchingWorkers(directory?.data || [], search, category, sort, savedOnly, saved), [directory, search, category, sort, savedOnly, saved]);
   const categories = useMemo(() => ['All trades', ...new Set((directory?.data || []).flatMap(worker => worker.skills.map(skill => skill.category_name)))], [directory]);
@@ -55,7 +57,7 @@ export default function DiscoveryScreen() {
       <Text accessibilityLiveRegion="polite" style={[styles.heading, { color: colors.text }]}>{workers.length} matching workers</Text>
       <View style={{ backgroundColor: colors.surface, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 18 }}>
         {visibleWorkers.map(worker => <View key={worker.worker_id} style={{ paddingVertical: 20, gap: 14, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-          <View style={[styles.row, { alignItems: 'flex-start' }]}><View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' }}><Text style={[styles.label, { color: colors.primary }]}>{initials(worker.full_name)}</Text></View>
+          <View style={[styles.row, { alignItems: 'flex-start' }]}><ProfileAvatar user={worker} size={42} label={`Profile picture for ${worker.full_name}`} />
             <View style={styles.grow}><Text style={[styles.heading, { color: colors.text }]}>{worker.full_name}</Text><Text style={[styles.small, { color: colors.muted }]}>{worker.skills.map(skill => skill.category_name).join(' · ') || 'No skills listed'}</Text></View>
           </View>
           <View style={styles.row}><Text style={[styles.label, { color: colors.text }]}>{pesos(worker.base_rate)} base rate</Text><Text style={[styles.small, { color: isBookable(worker) ? colors.success : colors.muted }]}>{isBookable(worker) ? 'Available' : 'Unavailable'}</Text></View>
@@ -68,11 +70,14 @@ export default function DiscoveryScreen() {
       <View style={styles.row}><Button title="Previous" secondary disabled={currentPage <= 1} onPress={() => setPage(value => value - 1)} /><Text style={[styles.small, { color: colors.text }]}>Page {currentPage} of {pages}</Text><Button title="Next" secondary disabled={currentPage >= pages} onPress={() => setPage(currentPage + 1)} /></View>
     </>}
     {selected && <Dialog title={selected.full_name} onClose={() => setSelected(null)}>
+      <ProfileAvatar user={selected} label={`Profile picture for ${selected.full_name}`} />
       <Text style={[styles.text, { color: colors.text }]}>{selected.bio || 'No biography provided.'}</Text>
       <DataRow label="Skills" value={selected.skills.map(skill => skill.category_name).join(', ') || 'Not listed'} /><DataRow label="Base rate" value={pesos(selected.base_rate)} />
       <DataRow label="Verification" value={selected.verification_status} /><DataRow label="Availability" value={isBookable(selected) ? 'Available' : 'Unavailable'} />
       <DataRow label="Experience" value={`${selected.years_experience} years`} /><DataRow label="Completed jobs" value={selected.completed_jobs} /><DataRow label="Ranking score" value={`${selected.ranking_score}/100`} />
       <Button title={saved.includes(selected.worker_id) ? 'Unsave worker' : 'Save worker'} secondary disabled={saving !== null} onPress={() => void toggleSaved(selected)} />
+      <Button title="Book request" disabled={!isBookable(selected) || !selected.skills.length} onPress={() => { setBooking(selected); setSelected(null); }} />
     </Dialog>}
+    {booking && <BookingDialog key={booking.worker_id} worker={booking} onClose={() => setBooking(null)} />}
   </Page>;
 }

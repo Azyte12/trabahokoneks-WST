@@ -97,6 +97,19 @@ class WorkerPayoutTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_payout_request_rejects_a_receiving_account_revision_the_worker_has_not_reviewed(): void
+    {
+        $path = '/api/worker/payments/'.$this->paymentId.'/payout';
+        $this->actingAs($this->worker)->postJson($path, ['expected_account_revision' => 2])->assertConflict();
+        $this->postJson($path, ['expected_account_revision' => 0])->assertUnprocessable();
+        $this->assertDatabaseCount('worker_payouts', 0);
+        $id = $this->postJson($path, ['expected_account_revision' => 1])->assertOk()->assertJsonPath('status', 'Requested')->json('payout_id');
+        $this->postJson($path, ['expected_account_revision' => 1])->assertOk()->assertJsonPath('payout_id', $id);
+        $this->assertDatabaseCount('worker_payouts', 1);
+        $this->assertDatabaseCount('worker_payout_attempts', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_admin_reviews_current_account_revision_and_other_roles_cannot_access_it(): void
     {
         $this->actingAs($this->worker)->getJson('/api/admin/payout-accounts')->assertForbidden();

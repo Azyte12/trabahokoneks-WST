@@ -13,14 +13,24 @@ use Throwable;
 
 class ProfilePhotoController extends Controller
 {
+    private function assertVersion(User $user, array $data): void
+    {
+        $current = $user->profile_photo_path ? substr(hash('sha256', $user->profile_photo_path), 0, 16) : null;
+        if (array_key_exists('expected_avatar_version', $data)) {
+            abort_unless($current === $data['expected_avatar_version'], 409, 'Your profile picture changed. Refresh your account before replacing or removing it.');
+        }
+    }
+
     public function store(Request $request): JsonResponse
     {
-        $request->validate(['photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072', 'dimensions:max_width=4096,max_height=4096']]);
+        $data = $request->validate(['photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072', 'dimensions:max_width=4096,max_height=4096'],
+            'expected_avatar_version' => ['sometimes', 'nullable', 'string', 'regex:/^[a-f0-9]{16}$/']]);
         $path = $request->file('photo')->store('profile-photos', 'local');
         abort_unless($path, 500, 'Unable to save your picture.');
         try {
-            $oldPath = DB::transaction(function () use ($request, $path): ?string {
+            $oldPath = DB::transaction(function () use ($request, $path, $data): ?string {
                 $user = User::whereKey($request->user()->user_id)->lockForUpdate()->firstOrFail();
+                $this->assertVersion($user, $data);
                 $oldPath = $user->profile_photo_path;
                 $user->forceFill(['profile_photo_path' => $path])->save();
 
@@ -37,8 +47,10 @@ class ProfilePhotoController extends Controller
 
     public function destroy(Request $request): JsonResponse
     {
-        $oldPath = DB::transaction(function () use ($request): ?string {
+        $data = $request->validate(['expected_avatar_version' => ['sometimes', 'nullable', 'string', 'regex:/^[a-f0-9]{16}$/']]);
+        $oldPath = DB::transaction(function () use ($request, $data): ?string {
             $user = User::whereKey($request->user()->user_id)->lockForUpdate()->firstOrFail();
+            $this->assertVersion($user, $data);
             $path = $user->profile_photo_path;
             $user->forceFill(['profile_photo_path' => null])->save();
 
