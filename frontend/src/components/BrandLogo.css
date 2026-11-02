@@ -1,0 +1,15 @@
+.hanaply-brand-logo {
+  display: block;
+  flex: 0 0 auto;
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+@media (max-width: 480px) {
+  .hanaply-brand-logo {
+    width: 48px;
+    height: 48px;
+  }
+}

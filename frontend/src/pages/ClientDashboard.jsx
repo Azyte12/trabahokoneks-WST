@@ -1,4 +1,5 @@
 import ProfileAvatar from '../components/ProfileAvatar';
+import BrandLogo from '../components/BrandLogo';
 import { SessionUserContext } from '../components/ProtectedRoute';
 import OperationsPanel from '../components/OperationsPanel';
 import { useContext, useEffect, useMemo, useState } from "react";
@@ -110,7 +111,7 @@ export default function ClientDashboard() {
   return (
     <div className="hc-shell">
       <header className="hc-topbar">
-        <div className="hc-brand"><span className="hc-logo" aria-hidden="true">🔧</span><span><strong>Hanaply</strong><small>SERVICE NETWORK</small></span></div>
+        <div className="hc-brand"><BrandLogo /><span><strong>Hanaply</strong><small>SERVICE NETWORK</small></span></div>
         <div className="hc-crumb">Bongabong, Oriental Mindoro <span>/</span> Find skilled workers</div>
         <div className="hc-account"><button type="button" className="hc-icon-btn" onClick={() => goDemo("Notifications")} aria-label="Notifications">♧</button><button className="profile-avatar-link" aria-label="Open account settings" onClick={() => goDemo("Settings")}><ProfileAvatar user={user} /></button><span className="hc-account-text">Client portal</span><button type="button" className="hc-menu-btn" onClick={() => setMenuOpen(v => !v)} aria-expanded={menuOpen}>☰</button></div>
       </header>
