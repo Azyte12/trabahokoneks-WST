@@ -144,7 +144,7 @@ export default function ClientDashboard() {
         <div className="hc-content">
           <section className="hc-map-card" aria-label="Interactive worker map">
             <div className="hc-map-top"><span className="hc-pill">● {workers.length} WORKERS</span><span>{origin?.label || "Bongabong"}</span></div>
-            <div style={{height: "520px", minHeight: "400px", width: "100%"}}>
+            <div className="hc-discovery-map">
               <WorkerMap workers={workers} origin={origin} />
             </div>
           </section>
@@ -197,7 +197,7 @@ export default function ClientDashboard() {
       </>}
       </main>
       {bookingWorker && <ClientBookingDialog worker={bookingWorker} onClose={() => setBookingWorker(null)} onBooked={() => {setBookingWorker(null);navigate('/client/requests');}} />}
-      <nav className="hc-mobile-nav" aria-label="Client navigation"><button onClick={()=>chooseNav("Find workers")}>⌖<span>Find workers</span></button><button onClick={()=>chooseNav("My requests")}>▤<span>Requests</span></button><button onClick={()=>chooseNav("Messages")}>◉<span>Messages</span></button><button onClick={()=>setMenuOpen(v=>!v)}>☰<span>More</span></button></nav>
+      <nav className="hc-mobile-nav" aria-label="Client navigation"><button aria-current={currentSection === 'Find workers' ? 'page' : undefined} onClick={()=>chooseNav("Find workers")}>⌖<span>Find workers</span></button><button aria-current={currentSection === 'My requests' ? 'page' : undefined} onClick={()=>chooseNav("My requests")}>▤<span>Requests</span></button><button aria-current={currentSection === 'Messages' ? 'page' : undefined} onClick={()=>chooseNav("Messages")}>◉<span>Messages</span></button><button aria-label="More navigation options" aria-expanded={menuOpen} aria-current={!['Find workers', 'My requests', 'Messages'].includes(currentSection) ? 'page' : undefined} onClick={()=>setMenuOpen(v=>!v)}>☰<span>More</span></button></nav>
     </div>
   );
 }

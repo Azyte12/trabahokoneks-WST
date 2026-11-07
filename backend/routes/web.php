@@ -3,6 +3,8 @@
 use App\Http\Controllers\AuthController;
 use Illuminate\Support\Facades\Route;
 
+Route::redirect('/docs', '/docs/index.html')->name('api.documentation');
+
 Route::post('/register', [AuthController::class, 'register'])
     ->middleware('throttle:6,1');
 

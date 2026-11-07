@@ -11,3 +11,9 @@ code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
     monospace;
 }
+
+/* Keep Leaflet's panes, popups and controls inside the map's own stacking context. */
+.leaflet-container {
+  isolation: isolate;
+  z-index: 0;
+}

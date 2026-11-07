@@ -17,3 +17,6 @@
 .idea/
 .DS_Store
 Thumbs.db
+
+# Scribe extraction cache (generated reference is kept in backend/public/docs)
+/backend/.scribe/

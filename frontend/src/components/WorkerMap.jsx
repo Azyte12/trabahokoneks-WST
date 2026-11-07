@@ -60,5 +60,5 @@ export default function WorkerMap({ workers, origin }) {
     setTimeout(() => map.invalidateSize(), 0);
   }, [workers, origin, palette]);
 
-  return <div ref={mapElement} style={{ height: "100%", minHeight: 400, width: "100%" }} aria-label="Interactive map of worker locations" />;
+  return <div ref={mapElement} style={{ height: "100%", minHeight: 360, width: "100%" }} aria-label="Interactive map of worker locations" />;
 }

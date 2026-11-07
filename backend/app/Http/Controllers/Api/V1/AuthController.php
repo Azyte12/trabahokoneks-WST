@@ -13,10 +13,30 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use PHPOpenSourceSaver\JWTAuth\JWTGuard;
 
+/**
+ * @group Authentication
+ *
+ * JWT login, registration, account details, token rotation and revocation.
+ */
 class AuthController extends APIController
 {
     use RegistersUsers;
 
+    /**
+     * Register a client or worker
+     *
+     * Creates the role's profile transactionally. New workers are Pending and unavailable.
+     * Public registration cannot create an administrator. Limited to 6 requests per minute.
+     *
+     * @unauthenticated
+     *
+     * @bodyParam full_name string required Full name, up to 150 characters. Example: Example Worker
+     * @bodyParam email string required Unique email, up to 100 characters. Example: worker@example.test
+     * @bodyParam password string required Password of 8 to 255 characters. Example: ExamplePassword123!
+     * @bodyParam password_confirmation string required Must match password. Example: ExamplePassword123!
+     * @bodyParam role string required Account role: client or worker. Example: worker
+     * @bodyParam contact_number string required Contact number, up to 20 characters. Example: 09123456789
+     */
     public function register(RegisterUserRequest $request): JsonResponse
     {
         $guard = $this->guard();
@@ -29,6 +49,17 @@ class AuthController extends APIController
         });
     }
 
+    /**
+     * Sign in and receive a JWT
+     *
+     * Only active accounts can sign in. The access token includes role-based signed abilities;
+     * expires_in is its lifetime in seconds. Limited to 5 requests per minute.
+     *
+     * @unauthenticated
+     *
+     * @bodyParam email string required Registered account email. Example: client@example.test
+     * @bodyParam password string required Account password. Example: ExamplePassword123!
+     */
     public function login(LoginUserRequest $request): JsonResponse
     {
         $guard = $this->guard();
@@ -44,6 +75,14 @@ class AuthController extends APIController
         return $this->ok('Login successful', $this->formatToken($token))->header('Cache-Control', 'no-store');
     }
 
+    /**
+     * Get the authenticated account
+     *
+     * Returns this token owner's private account details. An explicitly included worker_profile
+     * is null for clients and administrators. Only the supported relationship can be included.
+     *
+     * @queryParam include string Optional relationship: worker_profile. No-example
+     */
     public function me(Request $request): JsonResponse
     {
         $includes = $this->requestedIncludes($request, ['worker_profile']);
@@ -55,12 +94,23 @@ class AuthController extends APIController
             ->header('Cache-Control', 'no-store');
     }
 
+    /**
+     * Rotate the access token
+     *
+     * Returns a replacement token and invalidates the old token. Replace your stored token
+     * before making further requests. Limited to 6 requests per minute.
+     */
     public function refresh(): JsonResponse
     {
         return $this->ok('Token refreshed.', $this->formatToken($this->guard()->refresh()))
             ->header('Cache-Control', 'no-store');
     }
 
+    /**
+     * Revoke the access token
+     *
+     * Invalidates this token; subsequent authenticated requests with it return 401.
+     */
     public function logout(): JsonResponse
     {
         $this->guard()->logout();

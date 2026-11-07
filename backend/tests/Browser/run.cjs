@@ -349,6 +349,55 @@ async function checkSettings() {
   pass('Admin palette preview, cancellation, persistent light and dark colors across all dashboards');
   console.log('Settings browser acceptance passed. Screenshot: '+path.join(temp,'admin-settings-dark.png'));
 }
+
+async function checkLandingAndMapLayers() {
+  await navigate('/');await text('A helping hand,');
+  if(await evaluate(`document.querySelectorAll('a[href="/register"]').length!==1`))throw new Error('Landing must have exactly one registration link');
+  for(const width of [1440,768,390,320]){
+    await command('Emulation.setDeviceMetricsOverride',{width,height:width>700?1000:844,deviceScaleFactor:1,mobile:width<=700});await sleep(200);
+    if(await evaluate('document.documentElement.scrollWidth>window.innerWidth'))throw new Error('Landing overflows at '+width+'px');
+    if(width===1440||width===390){const shot=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});fs.writeFileSync(path.join(temp,'landing-'+width+'.png'),Buffer.from(shot.data,'base64'));}
+  }
+  await evaluate(`document.querySelector('.landing-faq summary').click()`);
+  if(!await evaluate(`document.querySelector('.landing-faq details').open`))throw new Error('Landing FAQ does not open');
+  await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await login('client');await navigate('/client/dashboard');await text('Find the right worker nearby');
+  await until(()=>evaluate(`Boolean(document.querySelector('.hc-map-card .leaflet-container'))`),'Client map did not initialize');
+  for(const align of ['start','end']){
+    await evaluate(`document.querySelector('.hc-map-card').scrollIntoView({block:${JSON.stringify(align)}})`);await sleep(200);
+    const layers=await evaluate(`(()=>{const nav=document.querySelector('.hc-mobile-nav'),r=nav.getBoundingClientRect(),top=document.elementFromPoint(r.left+r.width/2,r.top+8);return {navOnTop:nav.contains(top),mapIsolated:getComputedStyle(document.querySelector('.leaflet-container')).isolation==='isolate',overflow:document.documentElement.scrollWidth>innerWidth};})()`);
+    if(!layers.navOnTop||!layers.mapIsolated||layers.overflow)throw new Error('Map overlaps mobile navigation: '+JSON.stringify(layers));
+  }
+  await evaluate(`document.querySelector('button[aria-label="More navigation options"]').click()`);await sleep(150);
+  if(!await evaluate(`(()=>{const side=document.querySelector('.hc-sidebar'),r=side.getBoundingClientRect();return side.contains(document.elementFromPoint(r.right-30,Math.min(r.bottom-20,250)));})()`))throw new Error('Map overlaps the mobile menu');
+  const shot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'client-map-mobile.png'),Buffer.from(shot.data,'base64'));
+  await evaluate(`document.querySelector('button[aria-label="More navigation options"]').click()`);
+  await evaluate(`document.querySelector('.hc-mobile-nav button:nth-child(2)').click()`);await text('Client service requests');
+  if(!await evaluate(`document.querySelector('.hc-mobile-nav button:nth-child(2)').getAttribute('aria-current')==='page'&&!document.querySelector('.hc-mobile-nav button:first-child').hasAttribute('aria-current')`))throw new Error('Mobile navigation highlights the wrong section');
+  await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await login('worker');await navigate('/worker/profile-services');await text('Verification: Pending');
+  await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await sleep(150);
+  await click('Choose location on map');await text('Choose service location');await chooseMapPoint(true);await click('Use this location');
+  if(await evaluate(`Boolean(document.querySelector('[role=dialog]'))`))throw new Error('Map picker did not close');
+  pass('Landing at 1440, 768, 390 and 320px; single registration link and accessible FAQ');
+  pass('Client navigation and menu stay above Leaflet; active tabs and Worker map picker work');
+  console.log('Design screenshots: '+temp);
+}
+
+async function checkDocumentation() {
+  await command('Page.navigate',{url:'http://localhost:8000/docs/index.html'});
+  await until(()=>evaluate(`document.title==='Hanaply API Documentation'&&typeof executeTryOut==='function'`),'API reference did not load');
+  await evaluate(`(()=>{tryItOut('POSTapi-v1-auth-login');const form=document.getElementById('form-POSTapi-v1-auth-login');form.querySelector('[name=email]').value='client@browser.example.test';form.querySelector('[name=password]').value=${JSON.stringify(password)};form.requestSubmit();})()`);
+  await until(()=>evaluate(`document.getElementById('execution-response-status-POSTapi-v1-auth-login').textContent.includes('200')`),'Documentation login failed');
+  await evaluate(`(()=>{const token=JSON.parse(document.getElementById('execution-response-content-POSTapi-v1-auth-login').textContent).data.access_token;tryItOut('GETapi-v1-skill-categories');document.querySelector('#form-GETapi-v1-skill-categories [name=Authorization]').value='Bearer '+token;document.getElementById('form-GETapi-v1-skill-categories').requestSubmit();})()`);
+  await until(()=>evaluate(`document.getElementById('execution-response-status-GETapi-v1-skill-categories').textContent.includes('200')`),'Documentation authenticated GET failed');
+  if(!await evaluate(`Array.isArray(JSON.parse(document.getElementById('execution-response-content-GETapi-v1-skill-categories').textContent).data)`))throw new Error('Documentation GET did not return a category list');
+  const exports=await evaluate(`(async()=>{const collection=await fetch('/docs/collection.json'),spec=await fetch('/docs/openapi.yaml');return {postman:collection.status,openapi:spec.status};})()`);
+  if(exports.postman!==200||exports.openapi!==200)throw new Error('Documentation downloads failed');
+  await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await sleep(200);
+  if(await evaluate('document.documentElement.scrollWidth>innerWidth'))throw new Error('API documentation overflows on mobile');
+  pass('Scribe UI signs in with a test JWT and executes an authenticated category GET; exports download');
+}
 async function checkXenditCheckout(){
   await login('client');await navigate('/client/payments');await text('Client payment records');
   if(!await evaluate("document.body.innerText.includes('Payment completed')")){
@@ -444,6 +493,8 @@ async function checkPayouts(){
     if(mobileMode){try{await require('../../../mobile/tests/browser.cjs')({command,evaluate,text,until,navigate,password,temp,pass,bookingsOnly:mobileBookingsMode,messagingOnly:mobileMessagingMode,onboardingOnly:mobileOnboardingMode,paymentsOnly:mobilePaymentsMode,settingsOnly:mobileSettingsMode,apiOrigin,mobileNetwork,documentFile,photoFile,legacyLabel:label});}catch(error){console.error('Mobile API origins: '+JSON.stringify([...observedApiOrigins]));throw error;}return;}
     if(xenditCheckoutMode){await checkXenditCheckout();return;}
     if(payoutMode){await checkPayouts();return;}
+    if(process.argv.includes('--design-only')){await checkLandingAndMapLayers();return;}
+    if(process.argv.includes('--documentation-only')){await checkDocumentation();return;}
     if(process.argv.includes('--settings-only')){await checkSettings();return;}
     await checkJwt();
     await checkApiErrors();
