@@ -10,6 +10,7 @@ import AdminPayoutPanel from './AdminPayoutPanel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api/axios';
 import './OperationsPanel.css';
+import useConfirmation from './useConfirmation';
 
 const errors = (e) => {
   const details = e.response?.data?.errors;
@@ -20,6 +21,7 @@ const requestDetail = j => `${j.category_name} · ${j.service_address} · ${new 
 
 export default function OperationsPanel({ role, section, preview=false, onViewAll, onChanged }) {
   const [rows, setRows] = useState([]);
+  const {confirm,confirmation}=useConfirmation();
   const specialProfile = ['Settings','Profile & services','Profile & Services','System settings','System Settings'].includes(section);
   const specialPayments = (role==='client' && section==='Payments') || (role==='worker' && section==='Earnings');
   const specialDocs = role==='admin' && section==='Worker documents';
@@ -68,6 +70,7 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
   }, [role,section]);
 
   async function act(method,url,payload) {
+    if(url.endsWith('/status')&&!await confirm({title:`${{Accepted:'Accept this request',Declined:'Decline this request','In Progress':'Start this job',Completed:'Mark this job completed'}[payload.status] || 'Update request'}?`,message:payload.status==='Completed'?'The client will be able to pay and review this completed job. Confirm only after the work is finished.':`The client will be notified that the request is ${payload.status.toLowerCase()}.`,label:'Confirm change',danger:payload.status==='Declined'}))return;
     setBusy(true);setError('');setNotice('');
     try { const {data}=await api({method,url,data:payload});setNotice(data.message || 'Saved successfully');await load();onChanged?.(); }
     catch(e) {setError(errors(e));} finally {setBusy(false);}
@@ -96,6 +99,7 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
   if (specialProfile || specialPayments) return <AccountPaymentsPanel role={role} section={section}/>;
   if (!supported) return <section className="ho-card"><h2>Page not found</h2></section>;
   return <section className="ho-panel">
+    {confirmation}
     <div className="ho-toolbar"><h2>{preview?'Incoming requests':section}</h2><div className="ho-actions"><button className="ho-button-secondary" disabled={busy} onClick={()=>load()}>Refresh</button>{preview&&<button onClick={onViewAll}>View all requests</button>}</div></div>
     {role==='admin' && section==='Audit logs' && <button disabled={busy} onClick={exportAudit}>Export audit logs</button>}
     {error && <p className="ho-error" role="alert">{error}</p>}

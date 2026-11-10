@@ -3,7 +3,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useAppearance } from './AppearanceProvider';
 
-export default function WorkerMap({ workers, origin }) {
+export default function WorkerMap({ workers, origin, onViewProfile }) {
   const { palette } = useAppearance();
   const mapElement = useRef(null);
   const mapInstance = useRef(null);
@@ -43,8 +43,14 @@ export default function WorkerMap({ workers, origin }) {
       if (Math.abs(lat) > 90 || Math.abs(lng) > 180) continue;
       // DOM nodes prevent worker-provided text from being interpreted as HTML.
       const popup = document.createElement("div");
-      const title = document.createElement("strong");
+      const title = document.createElement(onViewProfile ? 'button' : 'strong');
       title.textContent = w.full_name || "Worker";
+      if (onViewProfile) {
+        title.type = 'button';
+        title.className = 'hc-worker-name';
+        title.setAttribute('aria-label', `View ${w.full_name || 'worker'}'s profile`);
+        title.addEventListener('click', () => onViewProfile(w));
+      }
       const details = document.createElement("p");
       details.textContent = `${w.skills?.map(s => s.category_name).join(", ") || "No skills listed"} · Rank ${w.ranking_score ?? "—"}`;
       popup.append(title, details);
@@ -58,7 +64,7 @@ export default function WorkerMap({ workers, origin }) {
     }
     map.fitBounds(L.latLngBounds(bounds).pad(0.15), { maxZoom: 14 });
     setTimeout(() => map.invalidateSize(), 0);
-  }, [workers, origin, palette]);
+  }, [workers, origin, palette, onViewProfile]);
 
   return <div ref={mapElement} style={{ height: "100%", minHeight: 360, width: "100%" }} aria-label="Interactive map of worker locations" />;
 }

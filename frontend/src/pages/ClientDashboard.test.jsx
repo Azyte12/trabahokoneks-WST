@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { useParams } from 'react-router-dom';
 import ClientDashboard from './ClientDashboard';
 import api from '../api/axios';
@@ -7,9 +7,35 @@ jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn(), useParams: 
 jest.mock('../components/WorkerMap', () => () => <div>Worker map</div>);
 jest.mock('../components/ClientCheckoutPanel', () => () => <div>Sandbox checkout panel</div>);
 jest.mock('../components/OperationsPanel', () => ({ section }) => <div>Section: {section}</div>);
-jest.mock('../api/axios', () => ({ get: jest.fn() }));
+jest.mock('../api/axios', () => ({ get: jest.fn(), post: jest.fn() }));
 
 beforeEach(() => { api.get.mockImplementation(url => Promise.resolve({ data: url.includes('saved-workers') ? { worker_ids: [] } : { data: [], total: 0 } })); });
+
+test('worker name opens a bio dialog without enabling an unavailable booking', async () => {
+  useParams.mockReturnValue({section:'dashboard'});
+  api.get.mockImplementation(url=>Promise.resolve({data:url.includes('saved-workers')?{worker_ids:[]}:{data:[{worker_id:18,full_name:'Alice',bio:'Experienced local carpenter',verification_status:'Pending',is_available:false,skills:[{category_id:1,category_name:'Carpentry'}]}]}}));
+  render(<ClientDashboard />);
+  const name=await screen.findByRole('button',{name:'Alice'});name.focus();fireEvent.click(name);
+  const dialog=screen.getByRole('dialog',{name:'Alice'});
+  expect(within(dialog).getByText('Experienced local carpenter')).toBeInTheDocument();
+  expect(within(dialog).getByRole('button',{name:'Booking unavailable'})).toBeDisabled();
+  fireEvent.keyDown(document,{key:'Escape'});
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Alice'})).toHaveFocus();
+});
+
+test('logout waits for confirmation and cancellation keeps the session', async () => {
+  api.post.mockClear();api.post.mockResolvedValue({data:{}});
+  useParams.mockReturnValue({section:'messages'});render(<ClientDashboard />);
+  fireEvent.click(screen.getByRole('button',{name:/Log out/}));
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Stay signed in'}));
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:/Log out/}));
+  fireEvent.click(screen.getByRole('button',{name:'Yes, log out'}));
+  await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/logout'));
+  expect(api.post).toHaveBeenCalledTimes(1);
+});
 
 test('Client payments renders the checkout panel directly', async () => {
   useParams.mockReturnValue({ section: 'payments' });

@@ -14,6 +14,7 @@ test('pending worker sees onboarding and cannot enable booking availability', as
   render(<WorkerOnboardingPanel />);
   expect(await screen.findByText('Verification: Pending')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Start accepting bookings' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit service profile' }));
   expect(screen.getByLabelText('Electrical')).toBeChecked();
 });
 
@@ -21,6 +22,7 @@ test('saving service profile sends coordinates and selected skills', async () =>
   api.put.mockResolvedValue({ data: { message: 'Service profile saved.' } });
   render(<WorkerOnboardingPanel />);
   await screen.findByText('Verification: Pending');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit service profile' }));
   fireEvent.change(screen.getByLabelText('Base rate (PHP)'), { target: { value: '600' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save service profile' }));
   await waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/worker/onboarding', expect.objectContaining({ base_rate: '600', latitude: 12.75, skills: [1] })));
@@ -33,5 +35,6 @@ test('verified worker can enable bookings and sees API errors', async () => {
   render(<WorkerOnboardingPanel />);
   const button = await screen.findByRole('button', { name: 'Start accepting bookings' });
   expect(button).toBeEnabled(); fireEvent.click(button);
+  fireEvent.click(screen.getByRole('button', { name: 'Accept bookings' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Verification changed.');
 });

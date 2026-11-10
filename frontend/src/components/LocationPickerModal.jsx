@@ -47,6 +47,7 @@ export default function LocationPickerModal({value,onConfirm,onClose}){
   }
   return <PortalModal title="Choose service location" onClose={onClose} wide>
     <p>Click or tap the map to place your pin. Zoom in to choose the exact service location.</p>
+    <p className="ho-muted">“Use my current location” asks your browser for location permission once. You can choose a map pin without granting access.</p>
     <div className="ho-table-actions ho-location-tools"><button className="ho-button-secondary" disabled={locating} onClick={locate}>{locating?'Finding location…':'Use my current location'}</button><button className="ho-button-secondary" onClick={()=>{const center=map.current?.getCenter();if(center)choose.current?.(center);}}>Select map center</button></div>
     {error&&<p role="alert" className="ho-error">{error}</p>}
     <div ref={container} className="ho-location-map" aria-label="Choose a service location on the map"/>

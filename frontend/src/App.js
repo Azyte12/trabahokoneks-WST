@@ -7,6 +7,7 @@ import AdminDashboard from "./pages/AdminDashboard";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Landing from './pages/Landing';
 import AppearanceProvider from './components/AppearanceProvider';
+import { InstallAppProvider } from './components/InstallAppButton';
 
 const protectedPage = (role, Page) => (
   <ProtectedRoute allowedRoles={[role]}>
@@ -16,7 +17,7 @@ const protectedPage = (role, Page) => (
 
 export default function App() {
   return (
-    <AppearanceProvider><BrowserRouter>
+    <AppearanceProvider><InstallAppProvider><BrowserRouter>
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
@@ -33,6 +34,6 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
-    </BrowserRouter></AppearanceProvider>
+    </BrowserRouter></InstallAppProvider></AppearanceProvider>
   );
 }

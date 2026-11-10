@@ -8,6 +8,9 @@ import ClientCheckoutPanel from "../components/ClientCheckoutPanel";
 import ClientBookingDialog from '../components/ClientBookingDialog';
 import api from "../api/axios";
 import WorkerMap from "../components/WorkerMap";
+import WorkerProfileModal from '../components/WorkerProfileModal';
+import useConfirmation from '../components/useConfirmation';
+import InstallAppButton from '../components/InstallAppButton';
 import "./ClientDashboard.css";
 
 // Worker cards now use the authenticated Laravel API.
@@ -33,6 +36,8 @@ export default function ClientDashboard() {
   const [notice, setNotice] = useState("");
   const [rawWorkers, setRawWorkers] = useState([]);
   const [bookingWorker, setBookingWorker] = useState(null);
+  const [profileWorker, setProfileWorker] = useState(null);
+  const {confirm, confirmation} = useConfirmation();
   const [loadingWorkers, setLoadingWorkers] = useState(true);
   const [workerError, setWorkerError] = useState("");
   const [origin, setOrigin] = useState(null);
@@ -95,6 +100,7 @@ export default function ClientDashboard() {
   };
   const goDemo = (name) => navigate(`/client/${destinations[name] || "dashboard"}`);
   const logout = async () => {
+    if (!await confirm({title:'Log out of Hanaply?',message:'You will need to sign in again to manage your bookings and messages.',label:'Yes, log out',cancelLabel:'Stay signed in'})) return;
     try {
       await api.post("/logout");
       navigate("/login", { replace: true });
@@ -125,9 +131,11 @@ export default function ClientDashboard() {
         <SidebarItem icon="▣" label="Payments" active={currentSection === "Payments"} onClick={() => chooseNav("Payments")} />
         <SidebarItem icon="⚙" label="Settings" active={currentSection === "Settings"} onClick={() => chooseNav("Settings")} />
         <div className="hc-side-bottom"><strong>Need help?</strong><p>Review your requests or report a booking issue.</p><button type="button" onClick={() => goDemo("Support")}>Contact support →</button></div>
+        <InstallAppButton />
         <button type="button" className="hc-signout" onClick={logout}>↪ Log out</button>
       </aside>
       <main className="hc-main">
+      {notice && <div role="status" className="hc-notice">{notice}<button type="button" onClick={()=>setNotice("")} aria-label="Dismiss notice">×</button></div>}
       {!(["Find workers", "Saved workers"].includes(currentSection)) ? (
         currentSection === "Payments" ? <ClientCheckoutPanel /> :
           <OperationsPanel role="client" section={currentSection === "My requests" ? "My Requests" : currentSection} />
@@ -138,14 +146,13 @@ export default function ClientDashboard() {
           <label className="hc-search-box"><span aria-hidden="true">⌕</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="What do you need help with?" aria-label="Search workers by name or service" />{search && <button onClick={() => setSearch("")} aria-label="Clear search">×</button>}</label>
           <div className="hc-categories">{categories.map(c=><button key={c} className={category===c ? "hc-chip hc-chip-on" : "hc-chip"} onClick={()=>setCategory(c)}>{c}</button>)}</div>
         </div>
-        {notice && <div role="status" className="hc-notice">{notice}<button type="button" onClick={()=>setNotice("")} aria-label="Dismiss notice">×</button></div>}
         {loadingWorkers && <p role="status">Loading workers...</p>}
         {workerError && <div role="alert" className="hc-notice">{workerError}</div>}
         <div className="hc-content">
           <section className="hc-map-card" aria-label="Interactive worker map">
             <div className="hc-map-top"><span className="hc-pill">● {workers.length} WORKERS</span><span>{origin?.label || "Bongabong"}</span></div>
             <div className="hc-discovery-map">
-              <WorkerMap workers={workers} origin={origin} />
+              <WorkerMap workers={workers} origin={origin} onViewProfile={setProfileWorker} />
             </div>
           </section>
           <section className="hc-results" aria-label="Worker results"><div className="hc-results-head"><div><strong>{workers.length} matching workers</strong></div><select aria-label="Sort workers" value={sort} onChange={e=>setSort(e.target.value)}><option value="nearest">Highest ranked</option><option value="price">Lowest base rate</option><option value="name">Name A–Z</option></select></div>
@@ -158,9 +165,9 @@ export default function ClientDashboard() {
                 return (
                   <article key={w.worker_id} className="hc-worker-card">
                     <div className="hc-worker-heading">
-                      <ProfileAvatar user={w} />
+                      <button className="hc-worker-profile-link" aria-label={`View ${name}'s profile`} onClick={() => setProfileWorker(w)}><ProfileAvatar user={w} /></button>
                       <div>
-                        <h2>{name}</h2>
+                        <h2><button className="hc-worker-name" onClick={() => setProfileWorker(w)}>{name}</button></h2>
                         <p>{skills.length ? skills.join(" · ") : "No skills listed"}</p>
                       </div>
                       <button className={`hc-heart ${isSaved ? "hc-heart-on" : ""}`}
@@ -196,6 +203,8 @@ export default function ClientDashboard() {
         </div>
       </>}
       </main>
+      {confirmation}
+      {profileWorker && <WorkerProfileModal worker={profileWorker} onClose={() => setProfileWorker(null)} onBook={worker => {setProfileWorker(null);setBookingWorker(worker);}} />}
       {bookingWorker && <ClientBookingDialog worker={bookingWorker} onClose={() => setBookingWorker(null)} onBooked={() => {setBookingWorker(null);navigate('/client/requests');}} />}
       <nav className="hc-mobile-nav" aria-label="Client navigation"><button aria-current={currentSection === 'Find workers' ? 'page' : undefined} onClick={()=>chooseNav("Find workers")}>⌖<span>Find workers</span></button><button aria-current={currentSection === 'My requests' ? 'page' : undefined} onClick={()=>chooseNav("My requests")}>▤<span>Requests</span></button><button aria-current={currentSection === 'Messages' ? 'page' : undefined} onClick={()=>chooseNav("Messages")}>◉<span>Messages</span></button><button aria-label="More navigation options" aria-expanded={menuOpen} aria-current={!['Find workers', 'My requests', 'Messages'].includes(currentSection) ? 'page' : undefined} onClick={()=>setMenuOpen(v=>!v)}>☰<span>More</span></button></nav>
     </div>

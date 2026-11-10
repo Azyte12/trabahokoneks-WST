@@ -3,6 +3,7 @@ import {useNavigate} from 'react-router-dom';
 import api from '../api/axios';
 import PortalModal from './PortalModal';
 import {StatusBadge} from './AdminVerificationPanel';
+import useConfirmation from './useConfirmation';
 
 const money=value=>`₱${Number(value||0).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
 const errorText=e=>e.response?.data?.errors?Object.values(e.response.data.errors).flat().join(' '):e.response?.data?.message||e.message;
@@ -10,6 +11,7 @@ export default function ClientRequestsPanel(){
   const navigate=useNavigate(),[data,setData]=useState(null),[page,setPage]=useState(1),[busy,setBusy]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [selected,setSelected]=useState(null),[rating,setRating]=useState(5),[comment,setComment]=useState('');const version=useRef(0);
   const [saving,setSaving]=useState(false);
+  const {confirm,confirmation}=useConfirmation();
   const load=useCallback(async({background=false,signal}={})=>{
     const current=++version.current;if(!background)setBusy(true);
     try{const response=await api.get('/api/client/requests',{signal,params:{page}});if(signal?.aborted||current!==version.current)return;setData(response.data);setSelected(value=>value?(response.data.data.find(row=>row.request_id===value.request_id)||value):null);setError('');}
@@ -19,11 +21,14 @@ export default function ClientRequestsPanel(){
   useEffect(()=>{const controller=new AbortController();load({signal:controller.signal});const refresh=()=>{if(document.visibilityState==='visible')load({background:true,signal:controller.signal});};const interval=setInterval(refresh,10000);window.addEventListener('focus',refresh);return()=>{controller.abort();clearInterval(interval);window.removeEventListener('focus',refresh);};},[load]);
   async function act(action,payload){
     if(saving)return;
+    if(action==='cancel'&&!await confirm({title:'Cancel this service request?',message:`Request #${selected.request_id} with ${selected.worker_name} will be cancelled. You can send a new request later.`,label:'Yes, cancel request',danger:true}))return;
+    if(action==='quote/accept'&&!await confirm({title:'Accept the worker’s quote?',message:`You are agreeing to ${money(selected.quoted_amount)} for this job. Payment will be available after the job is completed.`,label:'Accept this amount'}))return;
     setSaving(true);setBusy(true);setError('');setNotice('');
     try{const response=await api.post(`/api/client/requests/${selected.request_id}/${action}`,payload);setNotice(response.data.message);setSelected(null);await load();}
     catch(e){setError(errorText(e));}finally{setBusy(false);setSaving(false);}
   }
   return <section className="ho-panel"><div className="ho-toolbar"><h2>My requests</h2><div className="ho-actions"><button className="ho-button-secondary" disabled={busy} onClick={()=>load()}>Refresh</button><button onClick={()=>navigate('/client/dashboard')}>Find a Worker</button></div></div>
+    {confirmation}
     {error&&!selected&&<p role="alert" className="ho-error">{error}</p>}{notice&&<p role="status" className="ho-success">{notice}</p>}
     <div className="ho-table-wrap" aria-busy={busy}><table className="ho-data-table"><caption className="ho-sr-only">Client service requests</caption><thead><tr><th scope="col">Request</th><th scope="col">Worker</th><th scope="col">Service</th><th scope="col">Schedule</th><th scope="col">Amount</th><th scope="col">Quote</th><th scope="col">Status</th><th scope="col" className="ho-cell-actions">Action</th></tr></thead><tbody>
       {(data?.data||[]).map(row=><tr key={row.request_id}><td>#{row.request_id}</td><td><strong>{row.worker_name}</strong></td><td>{row.category_name}</td><td>{new Date(row.scheduled_date).toLocaleString()}</td><td>{money(row.total_amount)}{!['Legacy','Accepted'].includes(row.quote_status)&&<small>Estimate</small>}</td><td>{row.quote_status==='Legacy'?'—':row.quote_status}</td><td><StatusBadge value={row.status}/></td><td className="ho-cell-actions"><button className="ho-button-secondary" disabled={busy} aria-label={`View request ${row.request_id}`} onClick={()=>{setSelected(row);setRating(5);setComment('');setError('');}}>View</button></td></tr>)}

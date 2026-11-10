@@ -377,8 +377,15 @@ async function checkLandingAndMapLayers() {
   await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await login('worker');await navigate('/worker/profile-services');await text('Verification: Pending');
   await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await sleep(150);
+  if(await evaluate(`document.documentElement.scrollWidth>innerWidth||Boolean(document.querySelector('.ho-card'))`))throw new Error('Worker profile settings overflow or still use cards');
+  const profileShot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'worker-profile-mobile.png'),Buffer.from(profileShot.data,'base64'));
+  await click('Edit service profile');
+  await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await sleep(150);
+  const editShot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'worker-profile-edit-mobile.png'),Buffer.from(editShot.data,'base64'));
+  if(await evaluate(`document.querySelector('[role=dialog]').getBoundingClientRect().right>innerWidth`))throw new Error('Worker edit dialog overflows');
   await click('Choose location on map');await text('Choose service location');await chooseMapPoint(true);await click('Use this location');
-  if(await evaluate(`Boolean(document.querySelector('[role=dialog]'))`))throw new Error('Map picker did not close');
+  if(await evaluate(`document.querySelector('[role=dialog]:not([aria-hidden=true]) h2')?.textContent==='Choose service location'`))throw new Error('Map picker did not close');
+  await click('Close');
   pass('Landing at 1440, 768, 390 and 320px; single registration link and accessible FAQ');
   pass('Client navigation and menu stay above Leaflet; active tabs and Worker map picker work');
   console.log('Design screenshots: '+temp);
@@ -496,12 +503,13 @@ async function checkPayouts(){
     if(process.argv.includes('--design-only')){await checkLandingAndMapLayers();return;}
     if(process.argv.includes('--documentation-only')){await checkDocumentation();return;}
     if(process.argv.includes('--settings-only')){await checkSettings();return;}
-    await checkJwt();
-    await checkApiErrors();
+    if(!process.argv.includes('--portal-ui-only')){await checkJwt();await checkApiErrors();}
     if(process.argv.includes('--resources-only')){await checkManagedResources();console.log('Managed resource browser acceptance passed.');return;}
     if(process.argv.includes('--jwt-only')){console.log('JWT browser acceptance passed.');return;}
     if(process.argv.includes('--layout-only')){await login('admin');await checkLayouts();console.log('Layout checks passed. Screenshot: '+path.join(temp,'admin-dashboard.png'));return;}
     await login('worker'); await navigate('/worker/profile-services'); await text('Verification: Pending');
+    if(await evaluate(`Boolean(document.querySelector('.ho-card'))`))throw new Error('Worker profile still uses cards');
+    await click('Edit service profile');
     await label('About your services', 'Local electrical services'); await label('Base rate (PHP)', '500'); await label('Service radius (km)', '10'); await label('Years of experience', '2');
     await click('Choose location on map');await text('Choose service location');await chooseMapPoint();
     const mapShot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'worker-location-picker.png'),Buffer.from(mapShot.data,'base64'));
@@ -511,6 +519,7 @@ async function checkPayouts(){
     await evaluate(`document.querySelector('input[type=checkbox]').click()`); await click('Save service profile'); await text('Service profile saved.');
     const savedLocation=await evaluate(`(async()=>{const response=await fetch('http://localhost:8000/api/worker/onboarding',{credentials:'include',headers:{Accept:'application/json'}});const data=await response.json();return [Number(data.worker.latitude),Number(data.worker.longitude)];})()`);
     if(savedLocation.some((value,index)=>Math.abs(value-selectedCoordinates[index])>0.000001))throw new Error('Chosen map coordinates were not saved');pass('Desktop click and mobile tap save Worker location');
+    await click('Manage documents');
     const dom = await command('DOM.getDocument'); const input = await command('DOM.querySelector', { nodeId: dom.root.nodeId, selector: 'input[type=file]' });
     await command('DOM.setFileInputFiles', { nodeId: input.nodeId, files: [documentFile] }); await click('Upload for review'); await text('Private document uploaded'); pass('Worker profile completion and private ID upload');
     await login('admin'); await navigate('/admin/documents');await text('Worker verification');
@@ -537,21 +546,32 @@ async function checkPayouts(){
     await until(()=>evaluate(`Boolean(document.querySelector('[data-status="suspended"]'))`),'Account suspension did not persist');
     await click('Manage');await label('Account status', 'active'); await label('Reason', 'Account review complete'); await click('Save account status'); await text('Account status saved.');
     await until(()=>evaluate(`Boolean(document.querySelector('[data-status="active"]'))`),'Account reactivation did not persist');pass('Admin account suspension and reactivation');
-    await login('worker'); await navigate('/worker/profile-services'); await text('Verification: Verified'); await click('Start accepting bookings'); await text('Stop accepting bookings');
+    await login('worker'); await navigate('/worker/profile-services'); await text('Verification: Verified'); await click('Start accepting bookings'); await click('Accept bookings'); await text('Stop accepting bookings');
     await navigate('/worker/calendar'); await click('Add working hours'); await click('Save working hours'); await text('Working hours saved.'); pass('Worker availability and calendar');
     await login('client'); await text('Browser Worker');
+    await evaluate(`document.querySelector('.hc-worker-name').click()`);await text('About my services');await text('Local electrical services');await click('Back to workers');
     if (await evaluate(`/live database|live profile status/i.test(document.body.innerText)`)) throw new Error('Technical database copy still visible');
     await click('Book Request'); await text('Book Browser Worker'); await label('Service address', 'Bongabong, Oriental Mindoro');
     const future = new Date(); future.setDate(future.getDate() + 14 + ((8 - future.getDay()) % 7)); const schedule = future.getFullYear() + '-' + String(future.getMonth()+1).padStart(2,'0') + '-' + String(future.getDate()).padStart(2,'0') + 'T10:00';
     await label('Schedule', schedule); await label('Job description', 'Repair the kitchen electrical outlet'); await click('Send request'); await text('Awaiting quote'); pass('Client booking dialog and cleaned discovery copy');
     await login('worker'); await text('Incoming requests');await text('Repair the kitchen electrical outlet');
     const workerShot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'worker-requests.png'),Buffer.from(workerShot.data,'base64'));
-    await click('View all requests');await text('Job requests');await text('Repair the kitchen electrical outlet');await click('Accept request');
+    await click('View all requests');await text('Job requests');await text('Repair the kitchen electrical outlet');await click('Accept request');await click('Confirm change');await text('Request updated');
     await navigate('/worker/active-jobs'); await label('Quote amount (PHP)', '700'); await label('Scope of work', 'Outlet repair including materials'); await click('Send quote'); await text('Quote sent for Client approval.');
-    await login('client'); await navigate('/client/requests');await text('Proposed');await click('View'); await text('₱700.00'); await click('Accept quote of ₱700.00'); await text('Quote accepted.');
-    await login('worker'); await navigate('/worker/active-jobs'); await click('Start work'); await text('In Progress'); await click('Complete job'); await text('No active jobs'); pass('Quote approval and Worker job completion');
+    await login('client'); await navigate('/client/requests');await text('Proposed');await click('View'); await text('₱700.00'); await click('Accept quote of ₱700.00');await click('Accept this amount'); await text('Quote accepted.');
+    await login('worker'); await navigate('/worker/active-jobs'); await click('Start work');await click('Confirm change'); await text('In Progress'); await click('Complete job');await click('Confirm change'); await text('No active jobs'); pass('Quote approval and Worker job completion');
     await login('client'); await navigate('/client/requests'); await text('Completed');await click('View'); await click('Submit review');await text('Review saved');await click('View'); await text('Your rating: 5/5');await click('Close');
-    await navigate('/client/messages'); await click('Open messages'); await label('Message', 'Thank you for the service'); await click('Send message'); await text('Thank you for the service');
+    await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await navigate('/client/messages'); await text('Open messages');
+    const inbox=await evaluate(`(()=>{const button=document.querySelector('.ho-inbox-list button'),r=button.getBoundingClientRect();return {visible:r.left>=0&&r.right<=innerWidth,overflows:document.documentElement.scrollWidth>innerWidth};})()`);
+    if(!inbox.visible||inbox.overflows)throw new Error('Mobile inbox action is off screen: '+JSON.stringify(inbox));
+    await click('Open messages');await label('Message','Thank you for the service');
+    if(await evaluate(`(()=>{const field=document.querySelector('.ho-message-composer textarea'),r=field.getBoundingClientRect();return r.width<200||r.right>innerWidth||getComputedStyle(field).display==='none';})()`))throw new Error('Mobile message composer is hidden or clipped');
+    await click('Send message'); await text('Thank you for the service');
+    const messageShot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'client-messages-mobile.png'),Buffer.from(messageShot.data,'base64'));
+    await click('Close conversation');await text('Open messages');
+    await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+    pass('Mobile Client inbox action, message composer, send and back to conversations');
     await navigate('/client/support'); await label('Request number','1');await label('Description','Please review this service invoice.');await click('Submit report');await text('Report submitted.');
     await navigate('/client/payments'); await text('Service Request #1'); await text('700.00');if(!await evaluate(`Boolean(document.querySelector('table'))`))throw new Error('Client payment records are not tabular'); pass('Client tables, review, messaging and agreed payment amount');
     await login('worker'); await navigate('/worker/reviews'); await text('5/5'); await navigate('/worker/messages'); await text('1 unread'); await click('Open messages'); await text('Thank you for the service');

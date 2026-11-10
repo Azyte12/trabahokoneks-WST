@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import api from '../api/axios';
 import LocationPickerModal,{locationPoint} from './LocationPickerModal';
+import PortalModal from './PortalModal';
+import useConfirmation from './useConfirmation';
 
 const message = e => e.response?.data?.errors ? Object.values(e.response.data.errors).flat().join(' ') : e.response?.data?.message || e.message;
 export default function WorkerOnboardingPanel() {
@@ -8,6 +10,8 @@ export default function WorkerOnboardingPanel() {
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [file, setFile] = useState(null), [documentType, setDocumentType] = useState('Government ID');
   const [pickingLocation,setPickingLocation]=useState(false);
+  const [modal,setModal]=useState(null);
+  const {confirm,confirmation}=useConfirmation();
   const load = useCallback(async (signal) => {
     const { data } = await api.get('/api/worker/onboarding', {signal});
     if (signal?.aborted) return;
@@ -18,8 +22,18 @@ export default function WorkerOnboardingPanel() {
   useEffect(() => { const controller=new AbortController(); load(controller.signal).catch(e => {if(!controller.signal.aborted)setError(message(e));});return()=>controller.abort(); }, [load]);
   async function act(action) {
     setBusy(true); setError(''); setNotice('');
-    try { const response = await action(); setNotice(response.data.message || 'Availability updated.'); await load(); }
+    try { const response = await action(); await load(); setNotice(response.data.message || 'Availability updated.'); setModal(null); setFile(null); }
     catch (e) { setError(message(e)); } finally { setBusy(false); }
+  }
+  async function availability() {
+    const stopping=Boolean(data.worker.is_available);
+    if(!await confirm({title:stopping?'Stop accepting bookings?':'Start accepting bookings?',message:stopping?'Clients will not be able to send new bookings. Your existing jobs will stay in your workspace.':'Your verified profile will be available for new client bookings.',label:stopping?'Stop bookings':'Accept bookings'}))return;
+    act(()=>api.patch('/api/worker/availability',{is_available:!stopping}));
+  }
+  async function saveProfile(event) {
+    event.preventDefault();
+    if(data.worker.verification_status==='Verified'&&!await confirm({title:'Submit profile changes for review?',message:'Changing your service profile requires Admin review again and pauses new bookings until you are verified.',label:'Save and submit for review'}))return;
+    act(()=>api.put('/api/worker/onboarding',form));
   }
   async function download(id) {
     try {
@@ -30,17 +44,23 @@ export default function WorkerOnboardingPanel() {
     } catch (e) { setError(message(e)); }
   }
   return <section className="ho-panel"><h2>Profile &amp; services</h2>
-    {error && <p className="ho-error" role="alert">{error}</p>}{notice && <p className="ho-success" role="status">{notice}</p>}
+    {error && !modal && <p className="ho-error" role="alert">{error}</p>}{notice && <p className="ho-success" role="status">{notice}</p>}
     {!data && !error && <p>Loading profile...</p>}
     {data && <>
-      <div className="ho-card"><strong>Verification: {data.worker.verification_status}</strong>
+      <div className="ho-profile-status"><strong>Verification: {data.worker.verification_status}</strong>
         <p>Service profile: {data.is_complete ? 'Complete' : 'Incomplete'} · Identity: {data.has_approved_identity ? 'Approved' : 'Awaiting approved Government ID'}</p>
         <p>Complete your services, upload identification, then wait for Admin verification. Changed service details or new documents require another review.</p>
-        <button disabled={busy || (!data.worker.is_available && (data.worker.verification_status !== 'Verified' || !data.is_complete || !data.has_approved_identity))}
-          onClick={() => act(() => api.patch('/api/worker/availability', { is_available: !data.worker.is_available }))}>
-          {data.worker.is_available ? 'Stop accepting bookings' : 'Start accepting bookings'}</button>
       </div>
-      <form className="ho-card ho-form" onSubmit={e => { e.preventDefault(); act(() => api.put('/api/worker/onboarding', form)); }}>
+      <div className="ho-table-wrap"><table className="ho-data-table ho-settings-table"><caption className="ho-sr-only">Worker profile and services settings</caption><thead><tr><th scope="col">Setting</th><th scope="col">Details</th><th scope="col" className="ho-cell-actions">Action</th></tr></thead><tbody>
+        <tr><th scope="row">Service profile</th><td>{data.worker.bio || 'Tell clients about your work.'}<small>Base rate: ₱{Number(data.worker.base_rate||0).toLocaleString('en-PH')} · {data.worker.years_experience||0} years of experience</small></td><td className="ho-cell-actions"><button className="ho-button-secondary" onClick={()=>{setError('');setModal('profile');}}>Edit service profile</button></td></tr>
+        <tr><th scope="row">Services &amp; work area</th><td>{data.categories.filter(category=>data.skills.map(Number).includes(Number(category.category_id))).map(category=>category.category_name).join(', ') || 'No services selected'}<small>{locationPoint(data.worker)?'Map location selected':'Choose your location'} · {data.worker.operating_radius_km||10} km service radius</small></td><td className="ho-cell-actions"><button className="ho-button-secondary" onClick={()=>{setError('');setModal('profile');}}>Edit services &amp; location</button></td></tr>
+        <tr><th scope="row">Verification documents</th><td>{data.documents.length} uploaded<small>Government ID: {data.has_approved_identity?'Approved':'Awaiting approval'}</small></td><td className="ho-cell-actions"><button className="ho-button-secondary" onClick={()=>{setError('');setModal('documents');}}>Manage documents</button></td></tr>
+        <tr><th scope="row">Booking availability</th><td>{data.worker.is_available?'Accepting new bookings':'Not accepting bookings'}<small>Requires a complete, verified profile and approved ID.</small></td><td className="ho-cell-actions"><button disabled={busy || (!data.worker.is_available && (data.worker.verification_status !== 'Verified' || !data.is_complete || !data.has_approved_identity))} onClick={availability}>{data.worker.is_available?'Stop accepting bookings':'Start accepting bookings'}</button></td></tr>
+      </tbody></table></div>
+      {modal==='profile'&&<PortalModal title="Edit service profile" busy={busy} onClose={()=>setModal(null)} wide>
+      {error&&<p className="ho-error" role="alert">{error}</p>}
+      <p className="ho-muted">Save your bio, rates, skills, and work area together. Changes require Admin review before new bookings can be accepted.</p>
+      <form className="ho-form" onSubmit={saveProfile}>
         <label>About your services<textarea required maxLength={2000} value={form.bio} onChange={e => setForm({ ...form, bio: e.target.value })} /></label>
         {[
           ['base_rate', 'Base rate (PHP)', 1, 1000000, '0.01'], ['operating_radius_km', 'Service radius (km)', 1, 200, '0.01'],
@@ -52,14 +72,19 @@ export default function WorkerOnboardingPanel() {
         </label>)}</fieldset>
         <button disabled={busy || !form.skills.length || !locationPoint(form)}>Save service profile</button>
       </form>
-      <form className="ho-card ho-form" onSubmit={e => { e.preventDefault(); const payload = new FormData(); payload.append('document_type', documentType); payload.append('file', file); act(() => api.post('/api/worker/documents', payload)); }}>
+      </PortalModal>}
+      {modal==='documents'&&<PortalModal title="Verification documents" busy={busy} onClose={()=>{setFile(null);setModal(null);}} wide>
+      {error&&<p className="ho-error" role="alert">{error}</p>}
+      <form className="ho-form" onSubmit={async e => { e.preventDefault(); if(data.worker.verification_status==='Verified'&&!await confirm({title:'Upload a new document?',message:'Your profile will need Admin review again before accepting new bookings.',label:'Upload for review'}))return; const payload = new FormData(); payload.append('document_type', documentType); payload.append('file', file); act(() => api.post('/api/worker/documents', payload)); }}>
         <h3>Private verification documents</h3><p>Government ID is required. Upload JPG, PNG or PDF, up to 5 MB. Only you and Admins can download your documents.</p>
         <label>Document type<select value={documentType} onChange={e => setDocumentType(e.target.value)}>{['Government ID', 'Training certificate', 'Other supporting document'].map(type => <option key={type}>{type}</option>)}</select></label>
         <label>File<input required type="file" accept=".jpg,.jpeg,.png,.pdf" onChange={e => setFile(e.target.files[0])} /></label>
         <button disabled={busy || !file}>Upload for review</button>
-        {data.documents.map(doc => <div key={doc.document_id}>{doc.document_type} — {doc.review_status} <button type="button" onClick={() => download(doc.document_id)}>Download</button></div>)}
       </form>
+      <div className="ho-table-wrap"><table className="ho-data-table"><caption className="ho-sr-only">Uploaded verification documents</caption><thead><tr><th scope="col">Document</th><th scope="col">Review status</th><th scope="col">Action</th></tr></thead><tbody>{data.documents.map(doc=><tr key={doc.document_id}><td>{doc.document_type}</td><td>{doc.review_status}</td><td><button className="ho-button-secondary" onClick={()=>download(doc.document_id)}>Download</button></td></tr>)}{!data.documents.length&&<tr><td colSpan={3}>No documents uploaded yet.</td></tr>}</tbody></table></div>
+      </PortalModal>}
     </>}
     {pickingLocation&&<LocationPickerModal value={form} onClose={()=>setPickingLocation(false)} onConfirm={point=>{setForm(value=>({...value,...point}));setPickingLocation(false);}}/>}
+    {confirmation}
   </section>;
 }

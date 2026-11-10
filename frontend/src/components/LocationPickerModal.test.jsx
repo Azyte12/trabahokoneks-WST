@@ -36,6 +36,7 @@ test('a Worker can save the chosen map point through the existing onboarding API
   const data={worker:{verification_status:'Pending',is_available:false,bio:'Local services',base_rate:500,operating_radius_km:10,years_experience:2,latitude:null,longitude:null},skills:[1],categories:[{category_id:1,category_name:'Electrical'}],documents:[],is_complete:false,has_approved_identity:false};
   api.get.mockResolvedValue({data});api.put.mockResolvedValue({data:{message:'Profile saved.'}});
   render(<WorkerOnboardingPanel/>);await screen.findByText('Verification: Pending');
+  fireEvent.click(screen.getByRole('button',{name:'Edit service profile'}));
   expect(screen.queryByLabelText('Service latitude')).not.toBeInTheDocument();expect(screen.getByRole('button',{name:'Save service profile'})).toBeDisabled();
   fireEvent.click(screen.getByRole('button',{name:'Choose location on map'}));
   choosePoint(12.75123,121.49321);

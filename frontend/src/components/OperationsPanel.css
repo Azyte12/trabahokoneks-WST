@@ -55,9 +55,9 @@
 :where(.ho-panel, .ho-dialog) textarea { min-height: 110px; resize: vertical; line-height: 1.55; }
 :where(.ho-panel, .ho-dialog) :is(input, select, textarea):focus { border-color: var(--theme-primary); outline: 3px solid rgba(var(--theme-sidebar-rgb), 0.094); }
 :where(.ho-panel, .ho-dialog) input:is([type=checkbox], [type=radio]) { width: 17px; height: 17px; min-height: 0; margin: 0 8px 0 0; accent-color: var(--theme-primary); }
-.ho-panel fieldset { display: grid; gap: 12px; margin: 0; padding: 18px; border: 1px solid var(--theme-border); border-radius: 10px; }
-.ho-panel legend { padding: 0 6px; font-weight: 600; }
-.ho-panel fieldset label { display: flex; align-items: center; font-weight: 400; }
+:where(.ho-panel, .ho-dialog) fieldset { display: grid; min-width: 0; gap: 12px; margin: 0; padding: 18px; border: 1px solid var(--theme-border); border-radius: 10px; }
+:where(.ho-panel, .ho-dialog) legend { padding: 0 6px; font-weight: 600; }
+:where(.ho-panel, .ho-dialog) fieldset label { display: flex; align-items: center; font-weight: 400; }
 :where(.ho-panel, .ho-dialog) button {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 42px; width: fit-content; max-width: 100%; padding: 10px 16px; margin: 0;
@@ -138,6 +138,37 @@
 .ho-location-selection output { color: var(--theme-muted); font-size: 13px; }
 .ho-location-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 18px; border: 1px solid var(--theme-border); border-radius: 10px; background: var(--theme-surface-subtle); }
 .ho-location-summary h3 { margin-bottom: 6px; }
+.ho-profile-status { display: grid; gap: 10px; padding: 4px 0 18px; border-bottom: 1px solid var(--theme-border); }
+.ho-profile-status p { color: var(--theme-muted); }
+.ho-settings-table th[scope=row] { width: 23%; background: transparent; color: var(--theme-text); font-size: 13px; letter-spacing: normal; text-transform: none; }
+.ho-worker-bio { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.ho-message-thread { scroll-margin-top: 88px; }
+.ho-message-history { max-height: 420px; overflow-y: auto; overscroll-behavior: contain; }
+.ho-message-composer { max-width: none; }
+@media (max-width: 760px) {
+  .ho-inbox > .ho-inbox-list .ho-data-table { min-width: 0; table-layout: fixed; }
+  .ho-inbox > .ho-inbox-list :is(th,td):nth-child(n+3):nth-child(-n+7) { display: none; }
+  .ho-inbox > .ho-inbox-list :is(th,td):first-child { width: 20%; }
+  .ho-inbox > .ho-inbox-list :is(th,td):nth-child(2) { width: 42%; }
+  .ho-inbox > .ho-inbox-list :is(th,td):last-child { width: 38%; white-space: normal; }
+  .ho-inbox > .ho-inbox-list :is(th,td) { padding: 12px 8px; font-size: 12px; }
+  .ho-inbox > .ho-inbox-list button { width: 100%; padding: 8px; }
+  .ho-inbox-selected > .ho-inbox-list, .ho-inbox-selected > .ho-pagination { display: none; }
+  .ho-message-thread { padding: 16px; gap: 16px; }
+  .ho-message-thread .ho-toolbar { align-items: stretch; }
+  .ho-message-thread .ho-toolbar button { width: 100%; }
+  .ho-message-thread .ho-pagination { gap: 8px; }
+  .ho-message-thread .ho-pagination button { flex: 1; padding: 8px; font-size: 12px; }
+  .ho-message-history { max-height: 38dvh; }
+  .ho-message-composer button { width: 100%; }
+  .ho-settings-table { min-width: 0; table-layout: fixed; }
+  .ho-settings-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ho-settings-table tbody tr { display: grid; grid-template-columns: minmax(0,1fr); padding: 16px; border-bottom: 1px solid var(--theme-border); gap: 10px; }
+  .ho-settings-table tbody tr:last-child { border-bottom: 0; }
+  .ho-settings-table :is(td,th[scope=row]) { display: block; padding: 0; width: 100%; max-width: none; border: 0; text-align: left; }
+  .ho-settings-table .ho-cell-actions { text-align: left; white-space: normal; }
+  .ho-settings-table button { width: 100%; }
+}
 @media (max-width: 650px) {
   .ho-panel { gap: 18px; }
   .ho-card { padding: 18px; }

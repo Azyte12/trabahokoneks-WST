@@ -21,6 +21,7 @@ test('Client requests are table rows and quote approval is available from the de
   const modal=screen.getByRole('dialog',{name:'Request #51 · Alice'});
   expect(within(modal).getByText('Repair kitchen outlet')).toBeInTheDocument();
   fireEvent.click(within(modal).getByRole('button',{name:'Accept quote of ₱750.00'}));
+  fireEvent.click(screen.getByRole('button',{name:'Accept this amount'}));
   await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/client/requests/51/quote/accept',{quote_version:2}));
   expect(await screen.findByRole('status')).toHaveTextContent('Quote accepted.');
 });

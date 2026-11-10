@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import BrandLogo from '../components/BrandLogo';
+import InstallAppButton from '../components/InstallAppButton';
 import './Landing.css';
 
 const services = [
@@ -71,6 +72,6 @@ export default function Landing() {
         ['Is the base rate the final price?', 'A base rate is a starting point. Your worker can propose a quote for the actual job, which you review and accept before work starts.'],
         ['Can I join as a worker?', 'Yes. Choose Worker when creating your account, complete your service profile, and submit your identification documents for administrator review.'],
       ].map(([question, answer]) => <details key={question}><summary>{question}<span aria-hidden="true">+</span></summary><p>{answer}</p></details>)}</div></section>
-    </main><footer className="landing-footer"><Link to="/" className="landing-brand" aria-label="Hanaply home"><BrandLogo /><span>Hanaply<small>Good work starts close to home.</small></span></Link><p>Connecting people and skills<br />in Bongabong, Oriental Mindoro.</p><small>© {new Date().getFullYear()} Hanaply</small></footer>
+    </main><section className="landing-install" aria-label="Install Hanaply"><p>Your next helping hand, just a tap away.</p><InstallAppButton /></section><footer className="landing-footer"><Link to="/" className="landing-brand" aria-label="Hanaply home"><BrandLogo /><span>Hanaply<small>Good work starts close to home.</small></span></Link><p>Connecting people and skills<br />in Bongabong, Oriental Mindoro.</p><small>© {new Date().getFullYear()} Hanaply</small></footer>
   </div>;
 }
