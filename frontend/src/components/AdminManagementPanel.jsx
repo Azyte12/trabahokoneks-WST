@@ -3,6 +3,7 @@ import api from '../api/axios';
 import PortalModal from './PortalModal';
 import {StatusBadge} from './AdminVerificationPanel';
 import AppearanceSettings from './AppearanceSettings';
+import { SkeletonTableRows } from './LoadingSkeleton';
 
 const errorText = e => {
   const errors = e.response?.data?.errors;
@@ -20,13 +21,13 @@ function AccountRow({ row, onSave, busy }) {
 }
 export default function AdminManagementPanel({ section }) {
   const accounts = ['Client accounts', 'Worker accounts'].includes(section), settings = section === 'System settings';
-  const [data, setData] = useState(null), [page, setPage] = useState(1), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [data, setData] = useState(null), [page, setPage] = useState(1), [busy, setBusy] = useState(true), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [search, setSearch] = useState(''), [query, setQuery] = useState(''), [status, setStatus] = useState('');
   const [editing, setEditing] = useState(null), [form, setForm] = useState(emptyCategory), [ranking, setRanking] = useState(null);
   const [account,setAccount]=useState(null),[categoryOpen,setCategoryOpen]=useState(false);
   const [settingsModal, setSettingsModal] = useState(null), [appearanceBusy, setAppearanceBusy] = useState(false);
   const load = useCallback(async (signal) => {
-    const endpoint = settings ? '/api/admin/settings' : accounts ? '/api/admin/accounts' : '/api/v1/skill-categories';
+    const endpoint = settings ? '/api/admin/settings' : accounts ? '/api/admin/accounts' : '/api/skill-categories';
     const response = await api.get(endpoint, { signal, params: { page, search: query, status: status || undefined, role: section === 'Worker accounts' ? 'worker' : 'client' } });
     if (signal?.aborted) return;
     setData(response.data);
@@ -44,14 +45,14 @@ export default function AdminManagementPanel({ section }) {
       <label>Filter by status<select value={status} onChange={e => { setPage(1); setStatus(e.target.value); }}><option value="">All statuses</option>{['active', 'suspended', 'inactive'].map(value => <option key={value}>{value}</option>)}</select></label><button disabled={busy}>Search</button></form>
       <div className="ho-table-wrap"><table className="ho-data-table"><caption className="ho-sr-only">{section}</caption><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Contact</th><th scope="col">Status</th><th scope="col" className="ho-cell-actions">Action</th></tr></thead><tbody>
         {(data?.data||[]).map(row=><tr key={row.user_id}><td><strong>{row.full_name}</strong></td><td>{row.email}</td><td>{row.contact_number||'—'}</td><td><StatusBadge value={row.account_status}/></td><td className="ho-cell-actions"><button className="ho-button-secondary" disabled={busy} aria-label={`Manage ${row.full_name}`} onClick={()=>{setAccount(row);setError('');}}>Manage</button></td></tr>)}
-        {!data?.data?.length&&<tr><td colSpan={5} className="ho-table-empty">{busy?'Loading accounts…':'No accounts found.'}</td></tr>}
+        {!data?.data?.length&&(busy?<SkeletonTableRows columns={5} label="Loading accounts…" />:<tr><td colSpan={5} className="ho-table-empty">No accounts found.</td></tr>)}
       </tbody></table></div>
       {account&&<PortalModal title={`Manage ${account.full_name}`} busy={busy} onClose={()=>setAccount(null)}>{error&&<p role="alert" className="ho-error">{error}</p>}<AccountRow row={account} busy={busy} onSave={async(id,payload)=>{if(await save(()=>api.patch(`/api/admin/accounts/${id}/status`,payload)))setAccount(null);}}/></PortalModal>}
     </>}
     {!accounts && !settings && <>
       <div className="ho-table-wrap"><table className="ho-data-table"><caption className="ho-sr-only">Service categories</caption><thead><tr><th scope="col">Category</th><th scope="col">Description</th><th scope="col">Status</th><th scope="col" className="ho-cell-actions">Action</th></tr></thead><tbody>
         {(data?.data||[]).map(row=><tr key={row.category_id}><td><strong>{row.category_name}</strong></td><td>{row.description||'—'}</td><td><StatusBadge value={Number(row.is_active)?'active':'inactive'}/></td><td className="ho-cell-actions"><button className="ho-button-secondary" aria-label={`Edit ${row.category_name}`} onClick={()=>{setEditing(row.category_id);setForm({category_name:row.category_name,description:row.description||'',is_active:Boolean(Number(row.is_active)),reason:''});setError('');setCategoryOpen(true);}}>Edit</button></td></tr>)}
-        {!data?.data?.length&&<tr><td colSpan={4} className="ho-table-empty">{busy?'Loading categories…':'No categories found.'}</td></tr>}
+        {!data?.data?.length&&(busy?<SkeletonTableRows columns={4} label="Loading categories…" />:<tr><td colSpan={4} className="ho-table-empty">No categories found.</td></tr>)}
       </tbody></table></div>
       {categoryOpen&&<PortalModal title={editing?'Edit category':'Add service category'} onClose={()=>setCategoryOpen(false)} busy={busy}>{error&&<p role="alert" className="ho-error">{error}</p>}<form className="ho-form" onSubmit={async e => { e.preventDefault(); if (await save(() => editing ? api.put(`/api/admin/categories/${editing}`, form) : api.post('/api/admin/categories', form))) { setEditing(null); setForm(emptyCategory);setCategoryOpen(false); } }}>
       <label>Category name<input required maxLength={100} value={form.category_name} onChange={e => setForm({ ...form, category_name: e.target.value })} /></label>

@@ -4,6 +4,7 @@ import api from '../api/axios';
 import PortalModal from './PortalModal';
 import {StatusBadge} from './AdminVerificationPanel';
 import useConfirmation from './useConfirmation';
+import { SkeletonTableRows } from './LoadingSkeleton';
 
 const money=value=>`₱${Number(value||0).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
 const errorText=e=>e.response?.data?.errors?Object.values(e.response.data.errors).flat().join(' '):e.response?.data?.message||e.message;
@@ -32,7 +33,7 @@ export default function ClientRequestsPanel(){
     {error&&!selected&&<p role="alert" className="ho-error">{error}</p>}{notice&&<p role="status" className="ho-success">{notice}</p>}
     <div className="ho-table-wrap" aria-busy={busy}><table className="ho-data-table"><caption className="ho-sr-only">Client service requests</caption><thead><tr><th scope="col">Request</th><th scope="col">Worker</th><th scope="col">Service</th><th scope="col">Schedule</th><th scope="col">Amount</th><th scope="col">Quote</th><th scope="col">Status</th><th scope="col" className="ho-cell-actions">Action</th></tr></thead><tbody>
       {(data?.data||[]).map(row=><tr key={row.request_id}><td>#{row.request_id}</td><td><strong>{row.worker_name}</strong></td><td>{row.category_name}</td><td>{new Date(row.scheduled_date).toLocaleString()}</td><td>{money(row.total_amount)}{!['Legacy','Accepted'].includes(row.quote_status)&&<small>Estimate</small>}</td><td>{row.quote_status==='Legacy'?'—':row.quote_status}</td><td><StatusBadge value={row.status}/></td><td className="ho-cell-actions"><button className="ho-button-secondary" disabled={busy} aria-label={`View request ${row.request_id}`} onClick={()=>{setSelected(row);setRating(5);setComment('');setError('');}}>View</button></td></tr>)}
-      {!data?.data?.length&&<tr><td colSpan={8} className="ho-table-empty">{busy?'Loading requests…':'No requests yet. Choose a Worker to make a booking.'}</td></tr>}
+      {!data?.data?.length&&(busy?<SkeletonTableRows columns={8} label="Loading requests…" />:<tr><td colSpan={8} className="ho-table-empty">No requests yet. Choose a Worker to make a booking.</td></tr>)}
     </tbody></table></div>
     <nav className="ho-pagination" aria-label="Client requests pagination"><span>{data?.from||0}–{data?.to||0} of {data?.total||0}</span><button className="ho-button-secondary" disabled={page<=1||busy} onClick={()=>setPage(page-1)}>Previous</button><span>Page {page} of {data?.last_page||1}</span><button className="ho-button-secondary" disabled={!data?.next_page_url||busy} onClick={()=>setPage(page+1)}>Next</button></nav>
     {selected&&<PortalModal title={`Request #${selected.request_id} · ${selected.worker_name}`} onClose={()=>setSelected(null)} busy={saving} wide>

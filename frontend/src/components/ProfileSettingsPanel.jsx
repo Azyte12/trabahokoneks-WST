@@ -5,6 +5,7 @@ import ProfileAvatar from './ProfileAvatar';
 import AccountSecurityPanel from './AccountSecurityPanel';
 import ClientAddressPanel from './ClientAddressPanel';
 import PayoutAccountSettings from './PayoutAccountSettings';
+import LoadingSkeleton from './LoadingSkeleton';
 
 const message = e => e.response?.data?.errors ? Object.values(e.response.data.errors).flat().join(' ') : e.response?.data?.message || e.message;
 export default function ProfileSettingsPanel({ role }) {
@@ -28,7 +29,7 @@ export default function ProfileSettingsPanel({ role }) {
     finally { if (alive.current) setBusy(false); }
   }
   return <section className="ho-panel"><h2>Account settings</h2>
-    {loading && <p role="status">Loading account…</p>}{error && !modal && <p role="alert" className="ho-error">{error}</p>}{notice && <p role="status" className="ho-success">{notice}</p>}
+    {loading && !user && <LoadingSkeleton variant="profile" label="Loading account settings…" />}{error && !modal && <p role="alert" className="ho-error">{error}</p>}{notice && <p role="status" className="ho-success">{notice}</p>}
     {!loading && !user && <button className="ho-button-secondary" onClick={() => { setLoading(true); setError(''); load().catch(e => setError(message(e))).finally(() => setLoading(false)); }}>Retry account settings</button>}
     {user && <div className="ho-table-wrap"><table className="ho-data-table settings-table"><caption className="ho-sr-only">Account settings</caption><thead><tr><th scope="col">Setting</th><th scope="col">Details</th><th scope="col" className="ho-cell-actions">Action</th></tr></thead><tbody>
       <tr><td><strong>Profile picture</strong></td><td><ProfileAvatar user={user} /></td><td className="ho-cell-actions"><button className="ho-button-secondary" onClick={() => open('photo')}>Change picture</button></td></tr>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api/axios';
 import OperationsPanel from './OperationsPanel';
+import LoadingSkeleton from './LoadingSkeleton';
 
 export default function PortalOverview({ role, navigate }) {
   const [data, setData] = useState(null), [error, setError] = useState('');
@@ -8,7 +9,7 @@ export default function PortalOverview({ role, navigate }) {
   const refresh=useCallback(async(signal)=>{const current=++version.current;try{const response=await api.get('/api/portal/overview',{signal});if(!signal?.aborted&&current===version.current){setData(response.data);setError('');}}catch(e){if(!signal?.aborted&&current===version.current)setError(e.response?.data?.message||e.message);}},[]);
   useEffect(()=>{const controller=new AbortController();refresh(controller.signal);const update=()=>{if(document.visibilityState==='visible')refresh(controller.signal);};const interval=setInterval(update,10000);window.addEventListener('focus',update);return()=>{controller.abort();clearInterval(interval);window.removeEventListener('focus',update);};},[refresh]);
   return <div className="hp-dashboard"><div className="hp-row"><h1 className="hp-title">{data ? `Welcome, ${data.name}` : 'Your dashboard'}</h1><button className="hp-button ghost" onClick={()=>refresh()}>Refresh dashboard</button></div>
-    {error && <p role="alert">{error}</p>}{!data && !error && <p>Loading dashboard...</p>}
+    {error && <p role="alert">{error}</p>}{!data && !error && <LoadingSkeleton variant="dashboard" label="Loading dashboard…" showHeading={false} />}
     {data && <><div className="hp-grid4">{[
       ['Pending requests', data.counts.Pending || 0], ['Active jobs', Number(data.counts.Accepted || 0) + Number(data.counts['In Progress'] || 0)],
       ['Completed jobs', data.counts.Completed || 0], ['Client payments (test)', `PHP ${Number(data.confirmed_payments).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`],

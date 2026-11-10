@@ -1,7 +1,7 @@
 
 import { createContext, useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
-import "./ProtectedRoute.css";
+import { PortalLoadingScreen } from './LoadingSkeleton';
 import api from "../api/axios";
 
 export const SessionUserContext = createContext(null);
@@ -38,11 +38,7 @@ function ProtectedRoute({ children, allowedRoles }) {
   }, []);
 
   if (loading) {
-  return (
-    <div className="auth-loading">
-      <div className="auth-spinner"></div>
-    </div>
-  );
+  return <PortalLoadingScreen portalRole={allowedRoles?.[0]} />;
 }
 
   if (!user) return <Navigate to="/login" replace />;

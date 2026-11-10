@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import api from '../api/axios';
 import ProfileSettingsPanel from './ProfileSettingsPanel';
+import LoadingSkeleton, { SkeletonTableRows } from './LoadingSkeleton';
 import PortalModal from './PortalModal';
 import WorkerPayoutsPanel from './WorkerPayoutsPanel';
 import { payoutError } from './PayoutAccountSettings';
@@ -50,11 +51,11 @@ function PaymentRecords({ role }) {
     {error && !selected && <p role="alert" className="ho-error">{error}</p>}{notice && <p role="status" className="ho-success">{notice}</p>}
     <div className="ho-table-wrap"><table className="ho-data-table"><caption className="ho-sr-only">Payment records</caption><thead><tr><th>Request</th><th>Job status</th><th>Estimate</th><th>Client payment</th><th>Method</th><th>Paid amount</th>{role === 'worker' && <><th>Worker payout</th><th className="ho-cell-actions">Action</th></>}</tr></thead><tbody>
       {(data?.data || []).map(row => <tr key={row.request_id}><td>#{row.request_id}</td><td>{row.request_status}</td><td>{php(row.quoted_base_rate)}</td><td><StatusBadge value={row.payment_status || 'Pending'} /></td><td>{row.payment_method || '—'}</td><td>{row.payment_status === 'Paid' ? php(row.amount) : '—'}</td>{role === 'worker' && <><td>{row.payout_status ? <StatusBadge value={row.payout_status} /> : 'Not requested'}</td><td className="ho-cell-actions">{row.payment_status === 'Paid' && ['Xendit','PayMongo'].includes(row.payment_provider) && row.payment_method === 'online' && row.request_status === 'Completed' && (!row.payout_status || ['Cancelled','Failed'].includes(row.payout_status)) && <button className="ho-button-secondary" disabled={busy || requesting} onClick={() => setSelected(row)}>Request payout</button>}</td></>}</tr>)}
-      {!data?.data?.length && <tr><td colSpan={role === 'worker' ? 8 : 6} className="ho-table-empty">{busy ? 'Loading payments…' : 'No records found.'}</td></tr>}
+      {!data?.data?.length && (busy ? <SkeletonTableRows columns={role === 'worker' ? 8 : 6} label="Loading payments…" /> : <tr><td colSpan={role === 'worker' ? 8 : 6} className="ho-table-empty">No records found.</td></tr>)}
     </tbody></table></div>
     <nav className="ho-pagination" aria-label="Payments pagination"><button className="ho-button-secondary" disabled={page <= 1 || busy} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page}</span><button className="ho-button-secondary" disabled={!data?.next_page_url || busy} onClick={() => setPage(page + 1)}>Next</button></nav>
     {selected && <PortalModal title="Request GCash payout" busy={requesting} onClose={() => setSelected(null)}>{error && <p role="alert" className="ho-error">{error}</p>}<form className="ho-form" onSubmit={requestPayout}>
-      <p>Request #{selected.request_id} · {php(selected.amount)}</p>{!account ? <p>Loading receiving account…</p> : account.verification_status === 'Verified' ? <p>Receiving account: {account.account_name} · GCash {account.masked_number}</p> : <p className="ho-review-note">Your GCash receiving account must be reviewed before requesting a payout. Manage it in Settings.</p>}
+      <p>Request #{selected.request_id} · {php(selected.amount)}</p>{!account && !error ? <LoadingSkeleton variant="text" label="Loading receiving account…" /> : account?.verification_status === 'Verified' ? <p>Receiving account: {account.account_name} · GCash {account.masked_number}</p> : <p className="ho-review-note">Your GCash receiving account must be reviewed before requesting a payout. Manage it in Settings.</p>}
       <p>This requests the full service amount. An Admin sends the sandbox payout after reviewing the request. Receipt is confirmed automatically with Xendit.</p><button disabled={requesting || account?.verification_status !== 'Verified'}>Confirm payout request</button>
     </form></PortalModal>}
   </section>{role === 'worker' && <WorkerPayoutsPanel version={version} onRows={syncPayouts} />}</>;

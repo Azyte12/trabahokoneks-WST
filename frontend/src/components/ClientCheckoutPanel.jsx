@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../api/axios";
 import {StatusBadge} from './AdminVerificationPanel';
+import LoadingSkeleton from './LoadingSkeleton';
 
 export default function ClientCheckoutPanel() {
   const [bookings, setBookings] = useState([]);
@@ -14,7 +15,7 @@ export default function ClientCheckoutPanel() {
   const [hasNext, setHasNext] = useState(false);
   const mounted = useRef(false), version = useRef(0), request = useRef(null), action = useRef(false), returnHandled = useRef(false);
   const returnQuery = useRef(new URLSearchParams(window.location.search));
-  const busy = payingId !== null || checkingId !== null;
+  const busy = loading || payingId !== null || checkingId !== null;
   const verify = useCallback(async ids => Promise.all(ids.map(async id => {
     try {
       const {data} = await api.post(`/api/client/requests/${id}/payment-status`);
@@ -122,7 +123,7 @@ export default function ClientCheckoutPanel() {
     } finally { action.current=false;if(mounted.current)setPayingId(null); }
   };
 
-  if (loading) return <p>Loading completed bookings...</p>;
+  if (loading && !bookings.length) return <LoadingSkeleton label="Loading completed bookings…" />;
 
   return (
     <section className="ho-panel">

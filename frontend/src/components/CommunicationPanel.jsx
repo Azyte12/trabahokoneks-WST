@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api/axios';
 import {StatusBadge} from './AdminVerificationPanel';
+import LoadingSkeleton, { SkeletonTableRows } from './LoadingSkeleton';
 
 const errorMessage = e => e.response?.data?.message || e.message;
 const dateLabel = value => value ? new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z').toLocaleString('en-PH', {timeZone:'Asia/Manila'}) : '—';
@@ -54,7 +55,7 @@ function MessageThread({ booking, body, sending, onSending, onDraft, onSent, onR
     <div className="ho-toolbar"><h3 tabIndex={-1} ref={heading}>Request #{requestId} messages</h3><button className="ho-button-secondary" onClick={onClose}>Close conversation</button></div>
     <p className="ho-muted">{booking.client_name} · {booking.worker_name} · {booking.job_description}</p>
     {error && <p role="alert" className="ho-error">{error}</p>}{notice && <p role="status" className="ho-success">{notice}</p>}
-    {loading && <p role="status">Loading messages…</p>}
+    {loading && !messages && <LoadingSkeleton variant="messages" label="Loading messages…" />}
     <div className="ho-message-history" aria-live="polite">
       {[...(messages?.data || [])].reverse().map(row => <article className="ho-message" key={row.id}><strong>{row.sender_name}</strong> <time>{dateLabel(row.created_at)}</time><p className="ho-message-body">{row.body}</p></article>)}
       {messages?.data?.length === 0 && <p>No messages yet. Start the conversation below.</p>}
@@ -117,7 +118,7 @@ export default function CommunicationPanel({ section, role }) {
     {!notifications && selected && <MessageThread key={selected.request_id} booking={selected} body={drafts[selected.request_id]||''} sending={Boolean(pendingSends[selected.request_id])} onSending={trackSending} onDraft={(id,value)=>setDrafts(current=>({...current,[id]:value}))} onSent={sent} onRead={refreshInbox} onClose={()=>setSelected(null)} refresh={`${refresh}:${revisions[selected.request_id]||0}`}/>}
     <div className="ho-table-wrap ho-inbox-list"><table className="ho-data-table"><caption className="ho-sr-only">{notifications?'Account notifications':'Booking conversations'}</caption><thead><tr>{notifications?<><th scope="col">Notification</th><th scope="col">Message</th><th scope="col">Date</th><th scope="col">Status</th></>:<><th scope="col">Request</th><th scope="col">{role==='client'?'Worker':'Client'}</th><th scope="col">Job</th><th scope="col">Latest message</th><th scope="col">Unread</th><th scope="col">Last activity</th><th scope="col">Status</th></>}<th scope="col" className="ho-cell-actions">Action</th></tr></thead><tbody>
       {(data?.data||[]).map(row=><tr key={row.notification_id||row.request_id}>{notifications?<><td><strong>{row.title}</strong></td><td>{row.message}</td><td>{dateLabel(row.created_at)}</td><td>{row.is_read?'Read':'Unread'}</td><td className="ho-cell-actions">{!row.is_read?<button className="ho-button-secondary" disabled={busy} onClick={()=>markRead(`/api/notifications/${row.notification_id}/read`)}>Mark read</button>:'—'}</td></>:<><td>#{row.request_id}</td><td>{role==='client'?row.worker_name:row.client_name}</td><td>{row.job_description}</td><td><span className="ho-message-preview">{row.last_message?.slice(0,120)||'No messages yet'}</span></td><td>{Number(row.unread_count)>0?<span className="ho-unread-count">{row.unread_count} unread</span>:'—'}</td><td>{dateLabel(row.last_activity_at)}</td><td><StatusBadge value={row.status}/></td><td className="ho-cell-actions"><button className="ho-button-secondary" aria-label={`Open messages for request ${row.request_id}`} onClick={()=>setSelected(row)}>Open messages</button></td></>}</tr>)}
-      {!data&&<tr><td colSpan={notifications?5:8} className="ho-table-empty">{loading?'Loading…':'Unable to load records. Use Refresh to try again.'}</td></tr>}
+      {!data&&(loading?<SkeletonTableRows columns={notifications?5:8} label={notifications?'Loading notifications…':'Loading conversations…'} />:<tr><td colSpan={notifications?5:8} className="ho-table-empty">Unable to load records. Use Refresh to try again.</td></tr>)}
       {data?.data?.length===0&&<tr><td colSpan={notifications?5:8} className="ho-table-empty">No {notifications?'notifications':'bookings'} yet.</td></tr>}
     </tbody></table></div>
     <nav className="ho-pagination" aria-label={notifications?'Notifications pagination':'Conversations pagination'}><span>{data?.from||0}–{data?.to||0} of {data?.total||0}</span><button className="ho-button-secondary" disabled={page<=1||loading||busy} onClick={()=>{setPage(page-1);setSelected(null);}}>Previous</button><span>Page {page} of {data?.last_page||page}</span><button className="ho-button-secondary" disabled={!data?.next_page_url||loading||busy} onClick={()=>{setPage(page+1);setSelected(null);}}>Next</button></nav>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import api from '../api/axios';
 import PortalModal from './PortalModal';
 import { StatusBadge } from './AdminVerificationPanel';
+import LoadingSkeleton from './LoadingSkeleton';
 
 export const payoutError = error => error.response?.data?.errors ? Object.values(error.response.data.errors).flat().join(' ') : error.response?.data?.message || error.message;
 export default function PayoutAccountSettings({ fullName }) {
@@ -17,7 +18,7 @@ export default function PayoutAccountSettings({ fullName }) {
   return <section className="ho-panel"><h2>Receiving account</h2>
     {error && !form && <p role="alert" className="ho-error">{error}</p>}{notice && <p role="status" className="ho-success">{notice}</p>}
     <div className="ho-table-wrap"><table className="ho-data-table settings-table"><caption className="ho-sr-only">Worker receiving account</caption><thead><tr><th>Account</th><th>Details</th><th className="ho-cell-actions">Action</th></tr></thead><tbody><tr>
-      <td><strong>GCash</strong></td><td>{loading ? 'Loading receiving account…' : account ? <>{account.account_name}<small>{account.masked_number}</small><StatusBadge value={account.verification_status} />{account.review_notes && <small>{account.review_notes}</small>}</> : 'Register the GCash account that should receive your service earnings.'}</td>
+      <td><strong>GCash</strong></td><td>{loading ? <LoadingSkeleton variant="text" label="Loading receiving account…" /> : account ? <>{account.account_name}<small>{account.masked_number}</small><StatusBadge value={account.verification_status} />{account.review_notes && <small>{account.review_notes}</small>}</> : 'Register the GCash account that should receive your service earnings.'}</td>
       <td className="ho-cell-actions"><button className="ho-button-secondary" disabled={loading || busy} onClick={() => { setError(''); setForm({ account_name:account?.account_name || fullName || '', account_number:'', street_line_1:account?.street_line_1 || '', city:account?.city || 'Bongabong', revision:account?.revision || 0, current_password:'' }); }}>{account ? 'Edit receiving account' : 'Add receiving account'}</button></td>
     </tr></tbody></table></div>
     {form && <PortalModal title="GCash receiving account" busy={busy} onClose={() => setForm(null)}>{error && <p role="alert" className="ho-error">{error}</p>}<form className="ho-form" onSubmit={save}>

@@ -110,7 +110,7 @@ test('checkout cancellation does not imply payment success',async()=>{
   window.history.replaceState({},'', '/client/payments?checkout=cancelled&request_id=38');
   api.get.mockResolvedValue({data:page([{...booking,payment_status:'Pending'}])});
   render(<ClientCheckoutPanel/>);
-  expect(await screen.findByRole('status')).toHaveTextContent('Checkout was closed. Check the payment status before trying again.');
+  await waitFor(()=>expect(screen.getByRole('status')).toHaveTextContent('Checkout was closed. Check the payment status before trying again.'));
   expect(screen.queryByText('Payment completed')).not.toBeInTheDocument();
   expect(api.post).not.toHaveBeenCalled();
 });

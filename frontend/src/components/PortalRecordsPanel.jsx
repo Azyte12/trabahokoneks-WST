@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import api from '../api/axios';
 import PortalModal from './PortalModal';
 import {StatusBadge} from './AdminVerificationPanel';
+import LoadingSkeleton from './LoadingSkeleton';
 
 export default function PortalRecordsPanel({ section }) {
   const [data, setData] = useState(null), [jobs, setJobs] = useState(null), [page, setPage] = useState(1), [error, setError] = useState(''), [notice, setNotice] = useState('');
@@ -20,6 +21,7 @@ export default function PortalRecordsPanel({ section }) {
   }
   async function cancel(id){setError('');setBusy(true);try{const {data}=await api.post(`/api/admin/requests/${id}/cancel`,{reason:notes});setNotice(data.message);await load();return true;}catch(e){setError(e.response?.data?.message||e.message);return false;}finally{setBusy(false);}}
   if(['Jobs & disputes','Payments'].includes(section))return <section className="ho-panel"><h2>{section}</h2>{error&&!reviewTarget&&<p role="alert" className="ho-error">{error}</p>}{notice&&<p role="status" className="ho-success">{notice}</p>}
+    {!data&&!error&&<LoadingSkeleton label={`Loading ${section.toLowerCase()}…`} />}
     {section==='Payments'?<div className="ho-table-wrap"><table className="ho-data-table"><caption className="ho-sr-only">Payment records</caption><thead><tr><th scope="col">Payment</th><th scope="col">Request</th><th scope="col">Amount</th><th scope="col">Provider</th><th scope="col">Method</th><th scope="col">Status</th><th scope="col">Job status</th></tr></thead><tbody>
       {(data?.data||[]).map(row=><tr key={row.payment_id}><td>#{row.payment_id}</td><td>#{row.request_id}</td><td>₱{Number(row.amount).toFixed(2)}</td><td>{row.payment_provider||'—'}</td><td>{row.payment_method}</td><td><StatusBadge value={row.payment_status}/></td><td>{row.request_status}</td></tr>)}
       {data?.data?.length===0&&<tr><td colSpan={7} className="ho-table-empty">No records found.</td></tr>}
@@ -40,6 +42,7 @@ export default function PortalRecordsPanel({ section }) {
       </form></PortalModal>}
   </section>;
   return <section className="ho-panel"><h2>{section}</h2>{error && <p role="alert" className="ho-error">{error}</p>}{notice && <p role="status">{notice}</p>}
+    {!data&&!error&&<LoadingSkeleton label={`Loading ${section.toLowerCase()}…`} />}
     {section === 'Support' && <form className="ho-card ho-form" onSubmit={submit}><h3>Report a booking issue</h3>
       <label>Request number<input required type="number" min="1" value={form.request_id} onChange={e => setForm({ ...form, request_id: e.target.value })} /></label>
       <label>Issue<select value={form.report_category} onChange={e => setForm({ ...form, report_category: e.target.value })}>{['Service issue', 'Payment issue', 'Safety concern', 'Other'].map(type => <option key={type}>{type}</option>)}</select></label>

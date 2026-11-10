@@ -120,6 +120,8 @@ let socket, seq = 0;
 const pending = new Map();
 const apiRequests = new Map();
 const apiFailures = [];
+const skeletonHoldPaths = new Set(), skeletonHeld = new Map();
+const portalCatalogPaths = new Set();
 const observedApiOrigins = new Set();
 const mobileNetwork = { holdNextSend: false, dropNextSendResponse: false, held: [], mutations: [],
   async release() { for (const request of this.held.splice(0)) await command('Fetch.continueRequest', { requestId: request.requestId, url: testApiUrl(request.request.url) }); } };
@@ -391,6 +393,72 @@ async function checkLandingAndMapLayers() {
   console.log('Design screenshots: '+temp);
 }
 
+async function checkAdminCatalogAndInstallPlacement() {
+  await navigate('/');await text('A helping hand,');
+  if(await evaluate(`document.querySelectorAll('.hanaply-install-button').length!==1`))throw new Error('Landing must have one install button');
+  for(const role of ['client','worker','admin']){
+    await login(role);
+    if(await evaluate(`Boolean(document.querySelector('.hanaply-install-button'))`))throw new Error('Install button remains in '+role+' portal');
+  }
+  await navigate('/admin/rates');await text('Electrical Repair');
+  if(await evaluate(`Boolean(document.querySelector('[role=alert]'))`))throw new Error('Admin catalog returned an error');
+  if(!portalCatalogPaths.has('/api/skill-categories')||portalCatalogPaths.has('/api/v1/skill-categories'))throw new Error('Admin catalog did not use the portal session endpoint');
+  await click('Edit');await label('Description','Verified portal category editing');await label('Reason','Verify session-authenticated category management');
+  await click('Save category');await text('Category saved.');
+  await until(()=>evaluate(`!document.querySelector('[role=dialog]')`),'Category dialog did not close');
+  await text('Verified portal category editing');
+  await command('Page.reload');await text('Verified portal category editing');
+  await click('Add service category');await label('Category name','Browser Session Category');await label('Reason','Verify session-authenticated creation');await click('Save category');await text('Browser Session Category');
+  await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  if(await evaluate(`document.documentElement.scrollWidth>innerWidth`))throw new Error('Admin categories overflow on mobile');
+  const shot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,'admin-catalog-mobile.png'),Buffer.from(shot.data,'base64'));
+  pass('Cookie-session category listing, editing, creation and persistence; no portal install buttons');
+  console.log('Admin catalog acceptance passed. Screenshot: '+path.join(temp,'admin-catalog-mobile.png'));
+}
+
+async function checkLoadingSkeletons() {
+  async function release(pathname) {
+    skeletonHoldPaths.delete(pathname);
+    for(const [id,request] of skeletonHeld){
+      if(new URL(request.request.url).pathname!==pathname)continue;
+      skeletonHeld.delete(id);
+      await command('Fetch.continueRequest',{requestId:id,url:testApiUrl(request.request.url)}).catch(()=>{});
+    }
+  }
+  async function snapshot(name) {
+    if(await evaluate('document.documentElement.scrollWidth>innerWidth'))throw new Error('Loading skeleton overflows: '+name);
+    if(!await evaluate(`Boolean(document.querySelector('.hs-loading[role=status][aria-busy=true]'))`))throw new Error('Missing accessible loading state: '+name);
+    const shot=await command('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(temp,name+'.png'),Buffer.from(shot.data,'base64'));
+  }
+  for(const role of ['client','worker','admin']){
+    await command('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+    await login(role);
+    const dataPath=role==='client'?'/api/workers':'/api/portal/overview';
+    skeletonHoldPaths.add('/api/me');skeletonHoldPaths.add(dataPath);
+    await navigate('/'+role+'/dashboard');
+    await until(()=>evaluate(`Boolean(document.querySelector('.hs-portal-${role}'))`),'Account skeleton did not appear for '+role);
+    for(const width of [1440,390,320]){
+      await command('Emulation.setDeviceMetricsOverride',{width,height:width>700?1000:844,deviceScaleFactor:1,mobile:width<=700});
+      await snapshot(role+'-entry-skeleton-'+width);
+    }
+    await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    if(!await evaluate(`getComputedStyle(document.querySelector('.hs-block'),'::after').animationName==='none'`))throw new Error('Skeleton ignores reduced-motion preference');
+    await command('Emulation.setEmulatedMedia',{features:[]});
+    await release('/api/me');
+    await until(()=>evaluate(`!document.querySelector('.hs-portal')&&Boolean(document.querySelector('.hs-loading'))`),'Data skeleton did not appear for '+role);
+    await snapshot(role+'-data-skeleton-mobile');
+    await release(dataPath);
+    await until(()=>evaluate(`!document.querySelector('.hs-loading')`),'Skeleton did not yield to loaded content for '+role);
+    const [route,pathname]=role==='client'?['messages','/api/conversations']:role==='worker'?['profile-services','/api/worker/onboarding']:['verification','/api/admin/verifications'];
+    skeletonHoldPaths.add(pathname);await navigate('/'+role+'/'+route);
+    await until(()=>evaluate(`!document.querySelector('.hs-portal')&&Boolean(document.querySelector('.hs-loading'))`),'Section skeleton did not appear for '+role);
+    await snapshot(role+'-section-skeleton-mobile');await release(pathname);
+    await until(()=>evaluate(`!document.querySelector('.hs-loading')`),'Section skeleton did not clear for '+role);
+    pass(role+' account and data skeletons at 1440/390/320px, reduced motion and successful loading');
+  }
+  console.log('Loading skeleton browser checks passed. Screenshots: '+temp);
+}
+
 async function checkDocumentation() {
   await command('Page.navigate',{url:'http://localhost:8000/docs/index.html'});
   await until(()=>evaluate(`document.title==='Hanaply API Documentation'&&typeof executeTryOut==='function'`),'API reference did not load');
@@ -463,6 +531,10 @@ async function checkPayouts(){
     await new Promise(resolve => socket.once('open', resolve));
     socket.on('message', bytes => {
       const event = JSON.parse(bytes);
+      if(event.method==='Network.requestWillBeSent'&&event.params.request.method==='GET'){
+        const pathname=new URL(event.params.request.url).pathname;
+        if(['/api/skill-categories','/api/v1/skill-categories'].includes(pathname))portalCatalogPaths.add(pathname);
+      }
       if (mobileMode && event.method === 'Network.requestWillBeSent' && /\/api\//.test(event.params.request.url)) observedApiOrigins.add(new URL(event.params.request.url).origin);
       if (event.id) {
         const call = pending.get(event.id); pending.delete(event.id);
@@ -473,6 +545,7 @@ async function checkPayouts(){
         mobileNetwork.fileChooserNode = event.params.backendNodeId;
       } else if (event.method === 'Fetch.requestPaused') {
         const request = event.params;
+        if(skeletonHoldPaths.has(new URL(request.request.url).pathname)&&!request.responseStatusCode&&!request.responseErrorReason){skeletonHeld.set(request.requestId,request);return;}
         if ((mobilePaymentsMode || mobileSettingsMode) && !request.responseStatusCode && !request.responseErrorReason && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.request.method)) mobileNetwork.mutations.push({ method: request.request.method, path: new URL(request.request.url).pathname });
         const messageSend = request.request.method === 'POST' && ((mobileMessagingMode && /\/requests\/[0-9]+\/messages$/.test(new URL(request.request.url).pathname)) || (mobileOnboardingMode && new URL(request.request.url).pathname === '/api/mobile/v1/worker/documents'));
         if (request.responseStatusCode || request.responseErrorReason) {
@@ -500,6 +573,8 @@ async function checkPayouts(){
     if(mobileMode){try{await require('../../../mobile/tests/browser.cjs')({command,evaluate,text,until,navigate,password,temp,pass,bookingsOnly:mobileBookingsMode,messagingOnly:mobileMessagingMode,onboardingOnly:mobileOnboardingMode,paymentsOnly:mobilePaymentsMode,settingsOnly:mobileSettingsMode,apiOrigin,mobileNetwork,documentFile,photoFile,legacyLabel:label});}catch(error){console.error('Mobile API origins: '+JSON.stringify([...observedApiOrigins]));throw error;}return;}
     if(xenditCheckoutMode){await checkXenditCheckout();return;}
     if(payoutMode){await checkPayouts();return;}
+    if(process.argv.includes('--admin-catalog-only')){await checkAdminCatalogAndInstallPlacement();return;}
+    if(process.argv.includes('--loading-only')){await checkLoadingSkeletons();return;}
     if(process.argv.includes('--design-only')){await checkLandingAndMapLayers();return;}
     if(process.argv.includes('--documentation-only')){await checkDocumentation();return;}
     if(process.argv.includes('--settings-only')){await checkSettings();return;}

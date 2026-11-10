@@ -3,6 +3,7 @@ import api from '../api/axios';
 import LocationPickerModal,{locationPoint} from './LocationPickerModal';
 import PortalModal from './PortalModal';
 import useConfirmation from './useConfirmation';
+import LoadingSkeleton from './LoadingSkeleton';
 
 const message = e => e.response?.data?.errors ? Object.values(e.response.data.errors).flat().join(' ') : e.response?.data?.message || e.message;
 export default function WorkerOnboardingPanel() {
@@ -45,7 +46,7 @@ export default function WorkerOnboardingPanel() {
   }
   return <section className="ho-panel"><h2>Profile &amp; services</h2>
     {error && !modal && <p className="ho-error" role="alert">{error}</p>}{notice && <p className="ho-success" role="status">{notice}</p>}
-    {!data && !error && <p>Loading profile...</p>}
+    {!data && !error && <LoadingSkeleton variant="profile" label="Loading service profile…" />}
     {data && <>
       <div className="ho-profile-status"><strong>Verification: {data.worker.verification_status}</strong>
         <p>Service profile: {data.is_complete ? 'Complete' : 'Incomplete'} · Identity: {data.has_approved_identity ? 'Approved' : 'Awaiting approved Government ID'}</p>

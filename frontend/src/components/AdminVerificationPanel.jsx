@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api/axios';
 import PortalModal from './PortalModal';
+import LoadingSkeleton, { SkeletonTableRows } from './LoadingSkeleton';
 
 const errorText=e=>e.response?.data?.errors?Object.values(e.response.data.errors).flat().join(' '):e.response?.data?.message||e.message;
 const date=value=>value?new Date(value.includes('T')?value:value.replace(' ','T')+'Z').toLocaleDateString('en-PH'):'—';
@@ -38,7 +39,7 @@ function WorkerReviewModal({workerId,onClose,onReviewed}) {
   }
   const canApprove=details?.is_complete&&details.user.account_status==='active'&&details.documents.some(doc=>doc.document_type==='Government ID')&&details.documents.every(doc=>doc.file_available);
   return <PortalModal title={details?`Review ${details.user.full_name}`:'Review Worker application'} onClose={onClose} busy={saving} wide>
-    {loading&&<p role="status">Loading application…</p>}{error&&<p role="alert" className="ho-error">{error}</p>}
+    {loading&&<LoadingSkeleton variant="profile" label="Loading application…" />}{error&&<p role="alert" className="ho-error">{error}</p>}
     {stale&&<button className="ho-button-secondary" onClick={()=>setReload(value=>value+1)}>Reload current details</button>}
     {!loading&&details&&<>
       <div className="ho-review-heading"><span>Worker #{details.worker.worker_id}</span><StatusBadge value={details.worker.verification_status}/></div>
@@ -74,7 +75,7 @@ export default function AdminVerificationPanel(){
     <form className="ho-table-filters" onSubmit={event=>{event.preventDefault();setPage(1);setQuery(search);setReload(value=>value+1);}}><label>Search Workers<input maxLength={100} value={search} onChange={event=>setSearch(event.target.value)} placeholder="Name or email"/></label><label>Verification status<select value={status} onChange={event=>{setStatus(event.target.value);setPage(1);}}><option value="">All statuses</option>{['Pending','Needs Review','Verified','Rejected'].map(value=><option key={value}>{value}</option>)}</select></label><button disabled={busy}>Search</button></form>
     <div className="ho-table-wrap" aria-busy={busy}><table className="ho-data-table"><caption className="ho-sr-only">Worker profiles and verification documents</caption><thead><tr><th scope="col">Worker</th><th scope="col">Documents</th><th scope="col">Verification</th><th scope="col">Account</th><th scope="col" className="ho-cell-actions">Action</th></tr></thead><tbody>
       {(data?.data||[]).map(worker=><tr key={worker.worker_id}><td><strong>{worker.full_name}</strong><small>{worker.email}</small></td><td>{Number(worker.document_count||0)} uploaded</td><td><StatusBadge value={worker.verification_status}/></td><td><StatusBadge value={worker.account_status}/></td><td className="ho-cell-actions"><button disabled={busy} aria-label={`Verify ${worker.full_name}`} onClick={()=>{setSelected(worker.worker_id);setNotice('');}}>Verify</button></td></tr>)}
-      {!data?.data?.length&&<tr><td className="ho-table-empty" colSpan={5}>{busy?'Loading Workers…':'No Workers match your filters.'}</td></tr>}
+      {!data?.data?.length&&(busy?<SkeletonTableRows columns={5} label="Loading workers for verification…" />:<tr><td className="ho-table-empty" colSpan={5}>No Workers match your filters.</td></tr>)}
     </tbody></table></div>
     <nav className="ho-pagination" aria-label="Worker verification pagination"><span>{data?.from||0}–{data?.to||0} of {data?.total||0} Workers</span><button className="ho-button-secondary" disabled={page<=1||busy} onClick={()=>setPage(page-1)}>Previous</button><span>Page {page} of {data?.last_page||1}</span><button className="ho-button-secondary" disabled={!data?.next_page_url||busy} onClick={()=>setPage(page+1)}>Next</button></nav>
     {selected!==null&&<WorkerReviewModal key={selected} workerId={selected} onClose={()=>setSelected(null)} onReviewed={message=>{setSelected(null);setNotice(message);setReload(value=>value+1);}}/>}

@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import api from '../api/axios';
+import LoadingSkeleton from './LoadingSkeleton';
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const dateKey = value => { const parts = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(value)); const part = name => parts.find(p => p.type === name).value; return `${part('year')}-${part('month')}-${part('day')}`; };
 export default function WorkerCalendarPanel() {
   const [month, setMonth] = useState(dateKey(new Date()).slice(0, 7)), [selected, setSelected] = useState(dateKey(new Date()));
   const [jobs, setJobs] = useState([]), [slots, setSlots] = useState([]), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [loaded, setLoaded] = useState(false);
   const load = useCallback(async (signal) => { const { data } = await api.get('/api/worker/calendar', { signal, params: { month } }); if(signal?.aborted)return;setJobs(data.jobs); setSlots(data.availability.map(slot => ({ day_of_week: Number(slot.day_of_week), start_time: slot.start_time.slice(0, 5), end_time: slot.end_time.slice(0, 5) }))); }, [month]);
-  useEffect(() => { const controller=new AbortController();setBusy(true); load(controller.signal).catch(e => {if(!controller.signal.aborted)setError(e.response?.data?.message || e.message);}).finally(() => {if(!controller.signal.aborted)setBusy(false);});return()=>controller.abort(); }, [load]);
+  useEffect(() => { const controller=new AbortController();setBusy(true); load(controller.signal).catch(e => {if(!controller.signal.aborted)setError(e.response?.data?.message || e.message);}).finally(() => {if(!controller.signal.aborted){setBusy(false);setLoaded(true);}});return()=>controller.abort(); }, [load]);
   async function save(e) {
     e.preventDefault(); setBusy(true); setError(''); setNotice('');
     try { const response = await api.put('/api/worker/schedule', { availability: slots }); setNotice(response.data.message); }
@@ -15,6 +17,7 @@ export default function WorkerCalendarPanel() {
   }
   const first = new Date(`${month}-01T12:00:00`), count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   const update = (index, key, value) => setSlots(slots.map((slot, i) => i === index ? { ...slot, [key]: value } : slot));
+  if(!loaded&&!error)return <section className="ho-panel"><h2>Calendar</h2><LoadingSkeleton variant="profile" label="Loading calendar and working hours…" /></section>;
   return <section className="ho-panel"><h2>Calendar</h2>{error && <p role="alert" className="ho-error">{error}</p>}{notice && <p role="status" className="ho-success">{notice}</p>}
     <label>Month<input type="month" required value={month} onChange={e => { if (e.target.value) { setMonth(e.target.value); setSelected(`${e.target.value}-01`); } }} /></label>
     <div className="ho-card"><div className="ho-calendar">{days.map(day => <strong key={day}>{day.slice(0, 3)}</strong>)}{Array.from({ length: first.getDay() }, (_, i) => <span key={`blank-${i}`} />)}

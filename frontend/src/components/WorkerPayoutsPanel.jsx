@@ -3,11 +3,12 @@ import api from '../api/axios';
 import PortalModal from './PortalModal';
 import { StatusBadge } from './AdminVerificationPanel';
 import { payoutError } from './PayoutAccountSettings';
+import { SkeletonTableRows } from './LoadingSkeleton';
 
 const money = cents => `₱${(Number(cents) / 100).toLocaleString('en-PH', { minimumFractionDigits:2, maximumFractionDigits:2 })}`;
 export default function WorkerPayoutsPanel({ role = 'worker', version = 0, onRows }) {
   const admin = role === 'admin', endpoint = `/api/${admin ? 'admin' : 'worker'}/payouts`;
-  const [data, setData] = useState(null), [page, setPage] = useState(1), [loading, setLoading] = useState(false), [busy, setBusy] = useState(false);
+  const [data, setData] = useState(null), [page, setPage] = useState(1), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false);
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [modal, setModal] = useState(null), [form, setForm] = useState({ reason:'', current_password:'', transfer_id:'' });
   const requestVersion = useRef(0);
   const rowsCallback = useRef(onRows);
@@ -55,7 +56,7 @@ export default function WorkerPayoutsPanel({ role = 'worker', version = 0, onRow
         {['Sending','Processing','Reconciliation Required'].includes(row.status) && <button className="ho-button-secondary" disabled={busy || !data?.configuration?.ready} onClick={() => open('reconcile', row)}>{admin ? 'Reconcile' : 'Check payout'}</button>}
         {row.status === 'Succeeded' && <span>Test transfer confirmed</span>}
       </div></td></tr>)}
-      {!rows?.data?.length && <tr><td colSpan={admin ? 7 : 6} className="ho-table-empty">{loading ? 'Loading payouts…' : 'No payout requests yet.'}</td></tr>}
+      {!rows?.data?.length && (loading ? <SkeletonTableRows columns={admin ? 7 : 6} label="Loading payouts…" /> : <tr><td colSpan={admin ? 7 : 6} className="ho-table-empty">No payout requests yet.</td></tr>)}
     </tbody></table></div>
     <nav className="ho-pagination" aria-label="Payout pagination"><span>{rows?.from || 0}–{rows?.to || 0} of {rows?.total || 0}</span><button className="ho-button-secondary" disabled={page <= 1 || loading || busy} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page} of {rows?.last_page || 1}</span><button className="ho-button-secondary" disabled={!rows?.next_page_url || loading || busy} onClick={() => setPage(page + 1)}>Next</button></nav>
     {modal && <PortalModal title={{ send:'Send sandbox payout', cancel:'Cancel unsent payout', reconcile:'Check payout with Xendit' }[modal.kind]} busy={busy} onClose={() => setModal(null)}>{error && <p role="alert" className="ho-error">{error}</p>}<form className="ho-form" onSubmit={action}>

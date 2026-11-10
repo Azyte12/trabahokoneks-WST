@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api/axios';
 import './OperationsPanel.css';
 import useConfirmation from './useConfirmation';
+import LoadingSkeleton from './LoadingSkeleton';
 
 const errors = (e) => {
   const details = e.response?.data?.errors;
@@ -25,7 +26,8 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
   const specialProfile = ['Settings','Profile & services','Profile & Services','System settings','System Settings'].includes(section);
   const specialPayments = (role==='client' && section==='Payments') || (role==='worker' && section==='Earnings');
   const specialDocs = role==='admin' && section==='Worker documents';
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [review, setReview] = useState({});
@@ -53,7 +55,7 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
       setRows(Array.isArray(data.data) ? data.data : []);
       setHasNext(Boolean(data.next_page_url));
     } catch(e) { if(!signal?.aborted && version===loadVersion.current)setError(errors(e)); }
-    finally {if(!signal?.aborted && version===loadVersion.current)setBusy(false);}
+    finally {if(!signal?.aborted && version===loadVersion.current){setBusy(false);setHasLoaded(true);}}
   }, [endpoint,supported,specialProfile,specialPayments,specialDocs,page,role,section]);
   useEffect(() => {
     const controller=new AbortController();
@@ -104,7 +106,7 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
     {role==='admin' && section==='Audit logs' && <button disabled={busy} onClick={exportAudit}>Export audit logs</button>}
     {error && <p className="ho-error" role="alert">{error}</p>}
     {notice && <p className="ho-success" role="status">{notice}</p>}
-    {busy && <p role="status">Updating…</p>}
+    {!hasLoaded && !error ? <LoadingSkeleton label={role==='worker'?'Loading job requests…':'Loading audit logs…'} /> : busy && <p role="status">Updating…</p>}
     {role==='client' && <form className="ho-card ho-form" onSubmit={e=>{e.preventDefault(); act('post','/api/client/requests',{...form,scheduled_date:new Date(form.scheduled_date).toISOString(),worker_id:Number(workerId),category_id:Number(categoryId)});}}>
       <h3>Request a worker</h3>
       <label>Worker<select required value={workerId} onChange={e=>{setWorkerId(e.target.value);setCategoryId('');}}><option value="">Select verified worker</option>{workerOptions.map(w=><option key={w.worker_id} value={w.worker_id}>{w.full_name} — {money(w.base_rate)} base rate</option>)}</select></label>
