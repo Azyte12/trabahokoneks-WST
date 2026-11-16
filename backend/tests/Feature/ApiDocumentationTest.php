@@ -15,9 +15,11 @@ class ApiDocumentationTest extends TestCase
     {
         $this->get('/docs')->assertRedirect('/docs/index.html');
 
-        $process = new Process([PHP_BINARY, '-r', 'echo json_encode(require $argv[1]);', config_path('scribe.php')]);
-        $process->mustRun();
-        $this->assertSame('[]', $process->getOutput(), 'The configuration must work without the development-package autoloader.');
+        foreach (['scribe.php', 'scribe_portal.php', 'scribe_mobile.php'] as $configuration) {
+            $process = new Process([PHP_BINARY, '-r', 'echo json_encode(require $argv[1]);', config_path($configuration)]);
+            $process->mustRun();
+            $this->assertSame('[]', $process->getOutput(), 'The configuration must work without the development-package autoloader.');
+        }
     }
 
     public function test_generation_covers_every_versioned_route_without_queries_or_external_requests(): void

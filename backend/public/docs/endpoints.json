@@ -1,0 +1,1185 @@
+[
+    {
+        "operation": "GET /sanctum/csrf-cookie",
+        "method": "GET",
+        "path": "/sanctum/csrf-cookie",
+        "controller": "Laravel\\Sanctum\\Http\\Controllers\\CsrfCookieController@show",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/appearance",
+        "method": "GET",
+        "path": "/api/appearance",
+        "controller": "App\\Http\\Controllers\\Api\\AppearanceController@show",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/user",
+        "method": "GET",
+        "path": "/api/user",
+        "controller": "Closure",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/me",
+        "method": "GET",
+        "path": "/api/me",
+        "controller": "Closure",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/workers",
+        "method": "GET",
+        "path": "/api/workers",
+        "controller": "\\App\\Http\\Controllers\\Api\\WorkerController@index",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/worker/payout-account",
+        "method": "GET",
+        "path": "/api/worker/payout-account",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@account",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PUT /api/worker/payout-account",
+        "method": "PUT",
+        "path": "/api/worker/payout-account",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@saveAccount",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/worker/payouts",
+        "method": "GET",
+        "path": "/api/worker/payouts",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@index",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/worker/payments/{paymentId}/payout",
+        "method": "POST",
+        "path": "/api/worker/payments/{paymentId}/payout",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@requestPayout",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/worker/payouts/{id}/refresh",
+        "method": "POST",
+        "path": "/api/worker/payouts/{id}/refresh",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@refresh",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/admin/payout-accounts",
+        "method": "GET",
+        "path": "/api/admin/payout-accounts",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@accounts",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/admin/payout-accounts/{id}",
+        "method": "GET",
+        "path": "/api/admin/payout-accounts/{id}",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@showAccount",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PATCH /api/admin/payout-accounts/{id}",
+        "method": "PATCH",
+        "path": "/api/admin/payout-accounts/{id}",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@reviewAccount",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/admin/payouts",
+        "method": "GET",
+        "path": "/api/admin/payouts",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@index",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/admin/payouts/{id}/send",
+        "method": "POST",
+        "path": "/api/admin/payouts/{id}/send",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@send",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/admin/payouts/{id}/refresh",
+        "method": "POST",
+        "path": "/api/admin/payouts/{id}/refresh",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@refresh",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/admin/payouts/{id}/cancel",
+        "method": "POST",
+        "path": "/api/admin/payouts/{id}/cancel",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@cancel",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/account/photo",
+        "method": "POST",
+        "path": "/api/account/photo",
+        "controller": "App\\Http\\Controllers\\Api\\ProfilePhotoController@store",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "DELETE /api/account/photo",
+        "method": "DELETE",
+        "path": "/api/account/photo",
+        "controller": "App\\Http\\Controllers\\Api\\ProfilePhotoController@destroy",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/profile-photos/{user}",
+        "method": "GET",
+        "path": "/api/profile-photos/{user}",
+        "controller": "App\\Http\\Controllers\\Api\\ProfilePhotoController@show",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PUT /api/admin/appearance",
+        "method": "PUT",
+        "path": "/api/admin/appearance",
+        "controller": "App\\Http\\Controllers\\Api\\AppearanceController@update",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/skill-categories",
+        "method": "GET",
+        "path": "/api/skill-categories",
+        "controller": "App\\Http\\Controllers\\SkillCategoryController@index",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/skill-categories/{skillCategory}",
+        "method": "GET",
+        "path": "/api/skill-categories/{skillCategory}",
+        "controller": "App\\Http\\Controllers\\SkillCategoryController@show",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/admin/accounts",
+        "method": "GET",
+        "path": "/api/admin/accounts",
+        "controller": "App\\Http\\Controllers\\Api\\AdminManagementController@accounts",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PATCH /api/admin/accounts/{userId}/status",
+        "method": "PATCH",
+        "path": "/api/admin/accounts/{userId}/status",
+        "controller": "App\\Http\\Controllers\\Api\\AdminManagementController@accountStatus",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/admin/requests/{requestId}/cancel",
+        "method": "POST",
+        "path": "/api/admin/requests/{requestId}/cancel",
+        "controller": "App\\Http\\Controllers\\Api\\AdminManagementController@cancelBooking",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/admin/categories",
+        "method": "POST",
+        "path": "/api/admin/categories",
+        "controller": "App\\Http\\Controllers\\Api\\AdminManagementController@category",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PUT /api/admin/categories/{categoryId}",
+        "method": "PUT",
+        "path": "/api/admin/categories/{categoryId}",
+        "controller": "App\\Http\\Controllers\\Api\\AdminManagementController@category",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/admin/settings",
+        "method": "GET",
+        "path": "/api/admin/settings",
+        "controller": "App\\Http\\Controllers\\Api\\AdminManagementController@settings",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PUT /api/admin/settings",
+        "method": "PUT",
+        "path": "/api/admin/settings",
+        "controller": "App\\Http\\Controllers\\Api\\AdminManagementController@updateSettings",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/worker/calendar",
+        "method": "GET",
+        "path": "/api/worker/calendar",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerScheduleController@show",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PUT /api/worker/schedule",
+        "method": "PUT",
+        "path": "/api/worker/schedule",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerScheduleController@update",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PUT /api/worker/requests/{requestId}/quote",
+        "method": "PUT",
+        "path": "/api/worker/requests/{requestId}/quote",
+        "controller": "App\\Http\\Controllers\\Api\\QuotationController@propose",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/client/requests/{requestId}/quote/accept",
+        "method": "POST",
+        "path": "/api/client/requests/{requestId}/quote/accept",
+        "controller": "App\\Http\\Controllers\\Api\\QuotationController@accept",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/portal/overview",
+        "method": "GET",
+        "path": "/api/portal/overview",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@overview",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/client/address",
+        "method": "GET",
+        "path": "/api/client/address",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@address",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PUT /api/client/address",
+        "method": "PUT",
+        "path": "/api/client/address",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@address",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/worker/reviews",
+        "method": "GET",
+        "path": "/api/worker/reviews",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@reviews",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/client/saved-workers",
+        "method": "GET",
+        "path": "/api/client/saved-workers",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@saved",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PUT /api/client/saved-workers/{workerId}",
+        "method": "PUT",
+        "path": "/api/client/saved-workers/{workerId}",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@saveWorker",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "DELETE /api/client/saved-workers/{workerId}",
+        "method": "DELETE",
+        "path": "/api/client/saved-workers/{workerId}",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@saveWorker",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/admin/records/{type}",
+        "method": "GET",
+        "path": "/api/admin/records/{type}",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@adminRecords",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/reports",
+        "method": "GET",
+        "path": "/api/reports",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@reports",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/reports",
+        "method": "POST",
+        "path": "/api/reports",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@report",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PATCH /api/admin/reports/{reportId}",
+        "method": "PATCH",
+        "path": "/api/admin/reports/{reportId}",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@resolveReport",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/conversations",
+        "method": "GET",
+        "path": "/api/conversations",
+        "controller": "App\\Http\\Controllers\\Api\\CommunicationController@conversations",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/requests/{requestId}/messages",
+        "method": "GET",
+        "path": "/api/requests/{requestId}/messages",
+        "controller": "App\\Http\\Controllers\\Api\\CommunicationController@messages",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PATCH /api/requests/{requestId}/messages/read",
+        "method": "PATCH",
+        "path": "/api/requests/{requestId}/messages/read",
+        "controller": "App\\Http\\Controllers\\Api\\CommunicationController@readMessages",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/requests/{requestId}/messages",
+        "method": "POST",
+        "path": "/api/requests/{requestId}/messages",
+        "controller": "App\\Http\\Controllers\\Api\\CommunicationController@send",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/notifications",
+        "method": "GET",
+        "path": "/api/notifications",
+        "controller": "App\\Http\\Controllers\\Api\\CommunicationController@notifications",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PATCH /api/notifications/read-all",
+        "method": "PATCH",
+        "path": "/api/notifications/read-all",
+        "controller": "App\\Http\\Controllers\\Api\\CommunicationController@readAll",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PATCH /api/notifications/{notificationId}/read",
+        "method": "PATCH",
+        "path": "/api/notifications/{notificationId}/read",
+        "controller": "App\\Http\\Controllers\\Api\\CommunicationController@markRead",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/worker/onboarding",
+        "method": "GET",
+        "path": "/api/worker/onboarding",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerOnboardingController@show",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PUT /api/worker/onboarding",
+        "method": "PUT",
+        "path": "/api/worker/onboarding",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerOnboardingController@update",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/worker/documents",
+        "method": "POST",
+        "path": "/api/worker/documents",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerOnboardingController@upload",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/documents/{documentId}/download",
+        "method": "GET",
+        "path": "/api/documents/{documentId}/download",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerOnboardingController@download",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PATCH /api/admin/documents/{documentId}",
+        "method": "PATCH",
+        "path": "/api/admin/documents/{documentId}",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerOnboardingController@review",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/client/requests",
+        "method": "GET",
+        "path": "/api/client/requests",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@clientRequests",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/client/requests",
+        "method": "POST",
+        "path": "/api/client/requests",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@createRequest",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/client/requests/{id}/cancel",
+        "method": "POST",
+        "path": "/api/client/requests/{id}/cancel",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@clientCancel",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/client/requests/{id}/review",
+        "method": "POST",
+        "path": "/api/client/requests/{id}/review",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@clientReview",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/worker/requests",
+        "method": "GET",
+        "path": "/api/worker/requests",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@workerRequests",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PATCH /api/worker/requests/{id}/status",
+        "method": "PATCH",
+        "path": "/api/worker/requests/{id}/status",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@workerStatus",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PATCH /api/worker/availability",
+        "method": "PATCH",
+        "path": "/api/worker/availability",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@workerAvailability",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/admin/verifications",
+        "method": "GET",
+        "path": "/api/admin/verifications",
+        "controller": "App\\Http\\Controllers\\Api\\AdminVerificationController@index",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/admin/verifications/{workerId}",
+        "method": "GET",
+        "path": "/api/admin/verifications/{workerId}",
+        "controller": "App\\Http\\Controllers\\Api\\AdminVerificationController@show",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/admin/verifications/{workerId}/review",
+        "method": "POST",
+        "path": "/api/admin/verifications/{workerId}/review",
+        "controller": "App\\Http\\Controllers\\Api\\AdminVerificationController@review",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PATCH /api/admin/verifications/{workerId}",
+        "method": "PATCH",
+        "path": "/api/admin/verifications/{workerId}",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@verifyWorker",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/admin/audit-logs",
+        "method": "GET",
+        "path": "/api/admin/audit-logs",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@auditLogs",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/account/profile",
+        "method": "GET",
+        "path": "/api/account/profile",
+        "controller": "App\\Http\\Controllers\\Api\\AccountPaymentController@profile",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "PATCH /api/account/profile",
+        "method": "PATCH",
+        "path": "/api/account/profile",
+        "controller": "App\\Http\\Controllers\\Api\\AccountPaymentController@updateProfile",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/account/password",
+        "method": "POST",
+        "path": "/api/account/password",
+        "controller": "App\\Http\\Controllers\\Api\\AccountPaymentController@changePassword",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/client/payments",
+        "method": "GET",
+        "path": "/api/client/payments",
+        "controller": "App\\Http\\Controllers\\Api\\AccountPaymentController@clientPayments",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/worker/payments",
+        "method": "GET",
+        "path": "/api/worker/payments",
+        "controller": "App\\Http\\Controllers\\Api\\AccountPaymentController@workerPayments",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/admin/document-metadata",
+        "method": "GET",
+        "path": "/api/admin/document-metadata",
+        "controller": "App\\Http\\Controllers\\Api\\AccountPaymentController@adminDocuments",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/client/requests/{requestId}/checkout",
+        "method": "POST",
+        "path": "/api/client/requests/{requestId}/checkout",
+        "controller": "App\\Http\\Controllers\\Api\\XenditController@checkout",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/client/requests/{requestId}/payment-status",
+        "method": "POST",
+        "path": "/api/client/requests/{requestId}/payment-status",
+        "controller": "App\\Http\\Controllers\\Api\\XenditController@refreshPayment",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/webhooks/xendit",
+        "method": "POST",
+        "path": "/api/webhooks/xendit",
+        "controller": "App\\Http\\Controllers\\Api\\XenditController@webhook",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "GET /api/client/payable-requests",
+        "method": "GET",
+        "path": "/api/client/payable-requests",
+        "controller": "\\App\\Http\\Controllers\\Api\\AccountPaymentController@payableRequests",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /register",
+        "method": "POST",
+        "path": "/register",
+        "controller": "App\\Http\\Controllers\\AuthController@register",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /login",
+        "method": "POST",
+        "path": "/login",
+        "controller": "App\\Http\\Controllers\\AuthController@login",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /logout",
+        "method": "POST",
+        "path": "/logout",
+        "controller": "App\\Http\\Controllers\\AuthController@logout",
+        "reference": "portal/index.html"
+    },
+    {
+        "operation": "POST /api/v1/auth/register",
+        "method": "POST",
+        "path": "/api/v1/auth/register",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\AuthController@register",
+        "reference": "index.html"
+    },
+    {
+        "operation": "POST /api/v1/auth/login",
+        "method": "POST",
+        "path": "/api/v1/auth/login",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\AuthController@login",
+        "reference": "index.html"
+    },
+    {
+        "operation": "GET /api/v1/auth/me",
+        "method": "GET",
+        "path": "/api/v1/auth/me",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\AuthController@me",
+        "reference": "index.html"
+    },
+    {
+        "operation": "POST /api/v1/auth/refresh",
+        "method": "POST",
+        "path": "/api/v1/auth/refresh",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\AuthController@refresh",
+        "reference": "index.html"
+    },
+    {
+        "operation": "POST /api/v1/auth/logout",
+        "method": "POST",
+        "path": "/api/v1/auth/logout",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\AuthController@logout",
+        "reference": "index.html"
+    },
+    {
+        "operation": "GET /api/v1/skill-categories",
+        "method": "GET",
+        "path": "/api/v1/skill-categories",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\SkillCategoryController@index",
+        "reference": "index.html"
+    },
+    {
+        "operation": "POST /api/v1/skill-categories",
+        "method": "POST",
+        "path": "/api/v1/skill-categories",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\SkillCategoryController@store",
+        "reference": "index.html"
+    },
+    {
+        "operation": "GET /api/v1/skill-categories/{skillCategory}",
+        "method": "GET",
+        "path": "/api/v1/skill-categories/{skillCategory}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\SkillCategoryController@show",
+        "reference": "index.html"
+    },
+    {
+        "operation": "DELETE /api/v1/skill-categories/{skillCategory}",
+        "method": "DELETE",
+        "path": "/api/v1/skill-categories/{skillCategory}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\SkillCategoryController@destroy",
+        "reference": "index.html"
+    },
+    {
+        "operation": "PUT /api/v1/skill-categories/{skillCategory}",
+        "method": "PUT",
+        "path": "/api/v1/skill-categories/{skillCategory}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\SkillCategoryController@replace",
+        "reference": "index.html"
+    },
+    {
+        "operation": "PATCH /api/v1/skill-categories/{skillCategory}",
+        "method": "PATCH",
+        "path": "/api/v1/skill-categories/{skillCategory}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\SkillCategoryController@update",
+        "reference": "index.html"
+    },
+    {
+        "operation": "GET /api/v1/worker-profiles",
+        "method": "GET",
+        "path": "/api/v1/worker-profiles",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\WorkerProfileController@index",
+        "reference": "index.html"
+    },
+    {
+        "operation": "GET /api/v1/worker-profiles/{workerProfile}",
+        "method": "GET",
+        "path": "/api/v1/worker-profiles/{workerProfile}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\WorkerProfileController@show",
+        "reference": "index.html"
+    },
+    {
+        "operation": "GET /api/v1/skill-categories/{skillCategory}/worker-profiles",
+        "method": "GET",
+        "path": "/api/v1/skill-categories/{skillCategory}/worker-profiles",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\CategoryWorkersController@index",
+        "reference": "index.html"
+    },
+    {
+        "operation": "GET /api/v1/users",
+        "method": "GET",
+        "path": "/api/v1/users",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\UserController@index",
+        "reference": "index.html"
+    },
+    {
+        "operation": "POST /api/v1/users",
+        "method": "POST",
+        "path": "/api/v1/users",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\UserController@store",
+        "reference": "index.html"
+    },
+    {
+        "operation": "GET /api/v1/users/{user}",
+        "method": "GET",
+        "path": "/api/v1/users/{user}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\UserController@show",
+        "reference": "index.html"
+    },
+    {
+        "operation": "DELETE /api/v1/users/{user}",
+        "method": "DELETE",
+        "path": "/api/v1/users/{user}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\UserController@destroy",
+        "reference": "index.html"
+    },
+    {
+        "operation": "PUT /api/v1/users/{user}",
+        "method": "PUT",
+        "path": "/api/v1/users/{user}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\UserController@replace",
+        "reference": "index.html"
+    },
+    {
+        "operation": "PATCH /api/v1/users/{user}",
+        "method": "PATCH",
+        "path": "/api/v1/users/{user}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\UserController@update",
+        "reference": "index.html"
+    },
+    {
+        "operation": "POST /api/v1/worker-skills",
+        "method": "POST",
+        "path": "/api/v1/worker-skills",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\WorkerSkillController@store",
+        "reference": "index.html"
+    },
+    {
+        "operation": "GET /api/v1/worker-skills/{workerSkill}",
+        "method": "GET",
+        "path": "/api/v1/worker-skills/{workerSkill}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\WorkerSkillController@show",
+        "reference": "index.html"
+    },
+    {
+        "operation": "PATCH /api/v1/worker-skills/{workerSkill}",
+        "method": "PATCH",
+        "path": "/api/v1/worker-skills/{workerSkill}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\WorkerSkillController@update",
+        "reference": "index.html"
+    },
+    {
+        "operation": "PUT /api/v1/worker-skills/{workerSkill}",
+        "method": "PUT",
+        "path": "/api/v1/worker-skills/{workerSkill}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\WorkerSkillController@replace",
+        "reference": "index.html"
+    },
+    {
+        "operation": "DELETE /api/v1/worker-skills/{workerSkill}",
+        "method": "DELETE",
+        "path": "/api/v1/worker-skills/{workerSkill}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\WorkerSkillController@destroy",
+        "reference": "index.html"
+    },
+    {
+        "operation": "GET /api/v1/worker-profiles/{workerProfile}/skills",
+        "method": "GET",
+        "path": "/api/v1/worker-profiles/{workerProfile}/skills",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\ProfileSkillsController@index",
+        "reference": "index.html"
+    },
+    {
+        "operation": "POST /api/v1/worker-profiles/{workerProfile}/skills",
+        "method": "POST",
+        "path": "/api/v1/worker-profiles/{workerProfile}/skills",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\ProfileSkillsController@store",
+        "reference": "index.html"
+    },
+    {
+        "operation": "GET /api/v1/worker-profiles/{workerProfile}/skills/{workerSkill}",
+        "method": "GET",
+        "path": "/api/v1/worker-profiles/{workerProfile}/skills/{workerSkill}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\ProfileSkillsController@show",
+        "reference": "index.html"
+    },
+    {
+        "operation": "DELETE /api/v1/worker-profiles/{workerProfile}/skills/{workerSkill}",
+        "method": "DELETE",
+        "path": "/api/v1/worker-profiles/{workerProfile}/skills/{workerSkill}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\ProfileSkillsController@destroy",
+        "reference": "index.html"
+    },
+    {
+        "operation": "PUT /api/v1/worker-profiles/{workerProfile}/skills/{workerSkill}",
+        "method": "PUT",
+        "path": "/api/v1/worker-profiles/{workerProfile}/skills/{workerSkill}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\ProfileSkillsController@replace",
+        "reference": "index.html"
+    },
+    {
+        "operation": "PATCH /api/v1/worker-profiles/{workerProfile}/skills/{workerSkill}",
+        "method": "PATCH",
+        "path": "/api/v1/worker-profiles/{workerProfile}/skills/{workerSkill}",
+        "controller": "App\\Http\\Controllers\\Api\\V1\\ProfileSkillsController@update",
+        "reference": "index.html"
+    },
+    {
+        "operation": "POST /api/mobile/v1/push/disable",
+        "method": "POST",
+        "path": "/api/mobile/v1/push/disable",
+        "controller": "App\\Http\\Controllers\\Api\\MobilePushController@disable",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/push/configuration",
+        "method": "GET",
+        "path": "/api/mobile/v1/push/configuration",
+        "controller": "App\\Http\\Controllers\\Api\\MobilePushController@configuration",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "POST /api/mobile/v1/push/devices/inspect",
+        "method": "POST",
+        "path": "/api/mobile/v1/push/devices/inspect",
+        "controller": "App\\Http\\Controllers\\Api\\MobilePushController@inspect",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "POST /api/mobile/v1/push/devices",
+        "method": "POST",
+        "path": "/api/mobile/v1/push/devices",
+        "controller": "App\\Http\\Controllers\\Api\\MobilePushController@store",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/account/profile",
+        "method": "GET",
+        "path": "/api/mobile/v1/account/profile",
+        "controller": "App\\Http\\Controllers\\Api\\AccountPaymentController@profile",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "PATCH /api/mobile/v1/account/profile",
+        "method": "PATCH",
+        "path": "/api/mobile/v1/account/profile",
+        "controller": "App\\Http\\Controllers\\Api\\AccountPaymentController@updateProfile",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "POST /api/mobile/v1/account/password",
+        "method": "POST",
+        "path": "/api/mobile/v1/account/password",
+        "controller": "App\\Http\\Controllers\\Api\\AccountPaymentController@changePassword",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "POST /api/mobile/v1/account/photo",
+        "method": "POST",
+        "path": "/api/mobile/v1/account/photo",
+        "controller": "App\\Http\\Controllers\\Api\\ProfilePhotoController@store",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "DELETE /api/mobile/v1/account/photo",
+        "method": "DELETE",
+        "path": "/api/mobile/v1/account/photo",
+        "controller": "App\\Http\\Controllers\\Api\\ProfilePhotoController@destroy",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/profile-photos/{user}",
+        "method": "GET",
+        "path": "/api/mobile/v1/profile-photos/{user}",
+        "controller": "App\\Http\\Controllers\\Api\\ProfilePhotoController@show",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/portal/overview",
+        "method": "GET",
+        "path": "/api/mobile/v1/portal/overview",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@overview",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/notifications",
+        "method": "GET",
+        "path": "/api/mobile/v1/notifications",
+        "controller": "App\\Http\\Controllers\\Api\\CommunicationController@notifications",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/notifications/{notificationId}",
+        "method": "GET",
+        "path": "/api/mobile/v1/notifications/{notificationId}",
+        "controller": "App\\Http\\Controllers\\Api\\CommunicationController@notification",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "PATCH /api/mobile/v1/notifications/read-all",
+        "method": "PATCH",
+        "path": "/api/mobile/v1/notifications/read-all",
+        "controller": "App\\Http\\Controllers\\Api\\CommunicationController@readAll",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "PATCH /api/mobile/v1/notifications/{notificationId}/read",
+        "method": "PATCH",
+        "path": "/api/mobile/v1/notifications/{notificationId}/read",
+        "controller": "App\\Http\\Controllers\\Api\\CommunicationController@markRead",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/conversations",
+        "method": "GET",
+        "path": "/api/mobile/v1/conversations",
+        "controller": "App\\Http\\Controllers\\Api\\CommunicationController@conversations",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/requests/{requestId}",
+        "method": "GET",
+        "path": "/api/mobile/v1/requests/{requestId}",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@requestDetails",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/requests/{requestId}/messages",
+        "method": "GET",
+        "path": "/api/mobile/v1/requests/{requestId}/messages",
+        "controller": "App\\Http\\Controllers\\Api\\CommunicationController@messages",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "PATCH /api/mobile/v1/requests/{requestId}/messages/read",
+        "method": "PATCH",
+        "path": "/api/mobile/v1/requests/{requestId}/messages/read",
+        "controller": "App\\Http\\Controllers\\Api\\CommunicationController@readMessages",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "POST /api/mobile/v1/requests/{requestId}/messages",
+        "method": "POST",
+        "path": "/api/mobile/v1/requests/{requestId}/messages",
+        "controller": "App\\Http\\Controllers\\Api\\CommunicationController@send",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/reports",
+        "method": "GET",
+        "path": "/api/mobile/v1/reports",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@reports",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "POST /api/mobile/v1/reports",
+        "method": "POST",
+        "path": "/api/mobile/v1/reports",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@report",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/workers",
+        "method": "GET",
+        "path": "/api/mobile/v1/workers",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerController@index",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/client/address",
+        "method": "GET",
+        "path": "/api/mobile/v1/client/address",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@address",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "PUT /api/mobile/v1/client/address",
+        "method": "PUT",
+        "path": "/api/mobile/v1/client/address",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@address",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/client/saved-workers",
+        "method": "GET",
+        "path": "/api/mobile/v1/client/saved-workers",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@saved",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "PUT /api/mobile/v1/client/saved-workers/{workerId}",
+        "method": "PUT",
+        "path": "/api/mobile/v1/client/saved-workers/{workerId}",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@saveWorker",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "DELETE /api/mobile/v1/client/saved-workers/{workerId}",
+        "method": "DELETE",
+        "path": "/api/mobile/v1/client/saved-workers/{workerId}",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@saveWorker",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/client/requests",
+        "method": "GET",
+        "path": "/api/mobile/v1/client/requests",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@clientRequests",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "POST /api/mobile/v1/client/requests",
+        "method": "POST",
+        "path": "/api/mobile/v1/client/requests",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@createRequest",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "POST /api/mobile/v1/client/requests/{id}/cancel",
+        "method": "POST",
+        "path": "/api/mobile/v1/client/requests/{id}/cancel",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@clientCancel",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "POST /api/mobile/v1/client/requests/{id}/review",
+        "method": "POST",
+        "path": "/api/mobile/v1/client/requests/{id}/review",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@clientReview",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "POST /api/mobile/v1/client/requests/{requestId}/quote/accept",
+        "method": "POST",
+        "path": "/api/mobile/v1/client/requests/{requestId}/quote/accept",
+        "controller": "App\\Http\\Controllers\\Api\\QuotationController@accept",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/client/payments",
+        "method": "GET",
+        "path": "/api/mobile/v1/client/payments",
+        "controller": "App\\Http\\Controllers\\Api\\AccountPaymentController@clientPayments",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/client/payable-requests",
+        "method": "GET",
+        "path": "/api/mobile/v1/client/payable-requests",
+        "controller": "App\\Http\\Controllers\\Api\\AccountPaymentController@payableRequests",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/client/payable-requests/{requestId}",
+        "method": "GET",
+        "path": "/api/mobile/v1/client/payable-requests/{requestId}",
+        "controller": "App\\Http\\Controllers\\Api\\AccountPaymentController@payableRequest",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "POST /api/mobile/v1/client/requests/{requestId}/checkout",
+        "method": "POST",
+        "path": "/api/mobile/v1/client/requests/{requestId}/checkout",
+        "controller": "App\\Http\\Controllers\\Api\\XenditController@checkout",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "POST /api/mobile/v1/client/requests/{requestId}/payment-status",
+        "method": "POST",
+        "path": "/api/mobile/v1/client/requests/{requestId}/payment-status",
+        "controller": "App\\Http\\Controllers\\Api\\XenditController@refreshPayment",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/worker/onboarding",
+        "method": "GET",
+        "path": "/api/mobile/v1/worker/onboarding",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerOnboardingController@show",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "PUT /api/mobile/v1/worker/onboarding",
+        "method": "PUT",
+        "path": "/api/mobile/v1/worker/onboarding",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerOnboardingController@update",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "POST /api/mobile/v1/worker/documents",
+        "method": "POST",
+        "path": "/api/mobile/v1/worker/documents",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerOnboardingController@upload",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/documents/{documentId}/download",
+        "method": "GET",
+        "path": "/api/mobile/v1/documents/{documentId}/download",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerOnboardingController@download",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/worker/requests",
+        "method": "GET",
+        "path": "/api/mobile/v1/worker/requests",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@workerRequests",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "PATCH /api/mobile/v1/worker/requests/{id}/status",
+        "method": "PATCH",
+        "path": "/api/mobile/v1/worker/requests/{id}/status",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@workerStatus",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "PATCH /api/mobile/v1/worker/availability",
+        "method": "PATCH",
+        "path": "/api/mobile/v1/worker/availability",
+        "controller": "App\\Http\\Controllers\\Api\\OperationsController@workerAvailability",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "PUT /api/mobile/v1/worker/requests/{requestId}/quote",
+        "method": "PUT",
+        "path": "/api/mobile/v1/worker/requests/{requestId}/quote",
+        "controller": "App\\Http\\Controllers\\Api\\QuotationController@propose",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/worker/calendar",
+        "method": "GET",
+        "path": "/api/mobile/v1/worker/calendar",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerScheduleController@show",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "PUT /api/mobile/v1/worker/schedule",
+        "method": "PUT",
+        "path": "/api/mobile/v1/worker/schedule",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerScheduleController@update",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/worker/reviews",
+        "method": "GET",
+        "path": "/api/mobile/v1/worker/reviews",
+        "controller": "App\\Http\\Controllers\\Api\\PortalController@reviews",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/worker/payments",
+        "method": "GET",
+        "path": "/api/mobile/v1/worker/payments",
+        "controller": "App\\Http\\Controllers\\Api\\AccountPaymentController@workerPayments",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/worker/requests/{requestId}/payment-qr",
+        "method": "GET",
+        "path": "/api/mobile/v1/worker/requests/{requestId}/payment-qr",
+        "controller": "App\\Http\\Controllers\\Api\\AccountPaymentController@paymentQr",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/worker/payout-account",
+        "method": "GET",
+        "path": "/api/mobile/v1/worker/payout-account",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@account",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "PUT /api/mobile/v1/worker/payout-account",
+        "method": "PUT",
+        "path": "/api/mobile/v1/worker/payout-account",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@saveAccount",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "GET /api/mobile/v1/worker/payouts",
+        "method": "GET",
+        "path": "/api/mobile/v1/worker/payouts",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@index",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "POST /api/mobile/v1/worker/payments/{paymentId}/payout",
+        "method": "POST",
+        "path": "/api/mobile/v1/worker/payments/{paymentId}/payout",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@requestPayout",
+        "reference": "mobile/index.html"
+    },
+    {
+        "operation": "POST /api/mobile/v1/worker/payouts/{id}/refresh",
+        "method": "POST",
+        "path": "/api/mobile/v1/worker/payouts/{id}/refresh",
+        "controller": "App\\Http\\Controllers\\Api\\WorkerPayoutController@refresh",
+        "reference": "mobile/index.html"
+    }
+]

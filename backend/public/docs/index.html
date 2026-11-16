@@ -8,8 +8,8 @@
 
     <link href="https://fonts.googleapis.com/css?family=Open+Sans&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="../docs/css/theme-default.style.css" media="screen">
-    <link rel="stylesheet" href="../docs/css/theme-default.print.css" media="print">
+    <link rel="stylesheet" href="./css/theme-default.style.css" media="screen">
+    <link rel="stylesheet" href="./css/theme-default.print.css" media="print">
 
     <script src="https://cdn.jsdelivr.net/npm/lodash@4.17.10/lodash.min.js"></script>
 
@@ -30,9 +30,9 @@
         var useCsrf = Boolean();
         var csrfUrl = "/sanctum/csrf-cookie";
     </script>
-    <script src="../docs/js/tryitout-5.11.0.js"></script>
+    <script src="./js/tryitout-5.11.0.js"></script>
 
-    <script src="../docs/js/theme-default-5.11.0.js"></script>
+    <script src="./js/theme-default-5.11.0.js"></script>
 
 </head>
 
@@ -41,7 +41,7 @@
 <a href="#" id="nav-button">
     <span>
         MENU
-        <img src="../docs/images/navbar.png" alt="navbar-image"/>
+        <img src="./images/navbar.png" alt="navbar-image"/>
     </span>
 </a>
 <div class="tocify-wrapper">
@@ -216,13 +216,13 @@
             </div>
 
     <ul class="toc-footer" id="toc-footer">
-                    <li style="padding-bottom: 5px;"><a href="../docs/collection.json">View Postman collection</a></li>
-                            <li style="padding-bottom: 5px;"><a href="../docs/openapi.yaml">View OpenAPI spec</a></li>
+                    <li style="padding-bottom: 5px;"><a href="./collection.json">View Postman collection</a></li>
+                            <li style="padding-bottom: 5px;"><a href="./openapi.yaml">View OpenAPI spec</a></li>
                 <li><a href="http://github.com/knuckleswtf/scribe">Documentation powered by Scribe ✍</a></li>
     </ul>
 
     <ul class="toc-footer" id="last-updated">
-        <li>Last updated: November 5, 2026</li>
+        <li>Last updated: November 15, 2026</li>
     </ul>
 </div>
 
@@ -230,11 +230,13 @@
     <div class="dark-box"></div>
     <div class="content">
         <h1 id="introduction">Introduction</h1>
-<p>API Masterclass Lesson 26: the Hanaply version 1 API for authentication, worker discovery, service categories, worker skills, and administrator account management.</p>
+<p>Hanaply API reference. This section documents the Version 1 API from Lesson 26. Follow the links below for the web portal, Android API and complete Postman collection.</p>
 <aside>
     <strong>Base URL</strong>: <code>http://localhost:8000</code>
 </aside>
 <h1 id="getting-started">Getting started</h1>
+<p><a href="portal/index.html">Web portal API</a> · <a href="mobile/index.html">Android API</a> · <a href="collection.json">Complete Postman collection</a></p>
+<p>The full reference covers 169 route/method operations across the Version 1 API, web portals and Android app. This page documents the 31 Version 1 operations. Each linked reference provides role requirements, parameters and fictional response examples for its endpoints.</p>
 <p>This reference documents <code>/api/v1</code> from the API Masterclass integration. The website's cookie-based portal and <code>/api/mobile/v1</code> have separate contracts; do not interchange their endpoints or credentials.</p>
 <ol>
 <li>Register a <strong>client</strong> or <strong>worker</strong>, or sign in with an existing active account using <code>POST /api/v1/auth/login</code>.</li>
@@ -253,7 +255,7 @@
 <h2 id="using-these-examples">Using these examples</h2>
 <p>All response examples are fictional and illustrative. Documentation generation does not call endpoints, query marketplace records, create example models, or contact payment providers. The <strong>Try it out</strong> controls send real requests only when you explicitly run them; use local test accounts and avoid changing records used by others. Postman and OpenAPI downloads are available in the navigation.</p>
 <h2 id="regenerating-the-reference">Regenerating the reference</h2>
-<p>Install development dependencies with <code>composer install</code>, then run <code>php artisan scribe:generate</code>. The generated <code>public/docs</code> directory can be deployed without the Scribe development dependency. Set <code>SCRIBE_BASE_URL</code> to the backend origin before regenerating for a deployed server.</p>
+<p>Install development dependencies with <code>composer install</code>, then run <code>php artisan app:generate-api-documentation</code> to generate all references and the complete Postman collection. <code>php artisan scribe:generate</code> regenerates only this Version 1 section. Set <code>SCRIBE_BASE_URL</code> to the backend origin before regenerating for a deployed server.</p>
 
         <h1 id="authenticating-requests">Authenticating requests</h1>
 <p>To authenticate requests, include an <strong><code>Authorization</code></strong> header with the value <strong><code>"Bearer {YOUR_JWT_TOKEN}"</code></strong>.</p>

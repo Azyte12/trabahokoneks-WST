@@ -12,9 +12,13 @@ if (! class_exists(Defaults::class)) {
 
 return [
     'title' => 'Hanaply API Documentation',
-    'description' => 'API Masterclass Lesson 26: the Hanaply version 1 API for authentication, worker discovery, service categories, worker skills, and administrator account management.',
+    'description' => 'Hanaply API reference. This section documents the Version 1 API from Lesson 26. Follow the links below for the web portal, Android API and complete Postman collection.',
     'intro_text' => <<<'INTRO'
         # Getting started
+
+        [Web portal API](portal/index.html) · [Android API](mobile/index.html) · [Complete Postman collection](collection.json)
+
+        The full reference covers 169 route/method operations across the Version 1 API, web portals and Android app. This page documents the 31 Version 1 operations. Each linked reference provides role requirements, parameters and fictional response examples for its endpoints.
 
         This reference documents `/api/v1` from the API Masterclass integration. The website's cookie-based portal and `/api/mobile/v1` have separate contracts; do not interchange their endpoints or credentials.
 
@@ -44,7 +48,7 @@ return [
 
         ## Regenerating the reference
 
-        Install development dependencies with `composer install`, then run `php artisan scribe:generate`. The generated `public/docs` directory can be deployed without the Scribe development dependency. Set `SCRIBE_BASE_URL` to the backend origin before regenerating for a deployed server.
+        Install development dependencies with `composer install`, then run `php artisan app:generate-api-documentation` to generate all references and the complete Postman collection. `php artisan scribe:generate` regenerates only this Version 1 section. Set `SCRIBE_BASE_URL` to the backend origin before regenerating for a deployed server.
         INTRO,
     'base_url' => env('SCRIBE_BASE_URL', 'http://localhost:8000'),
     'routes' => [['match' => ['prefixes' => ['api/v1/*'], 'domains' => ['*']], 'include' => [], 'exclude' => []]],

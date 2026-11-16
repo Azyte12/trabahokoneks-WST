@@ -20,3 +20,5 @@ Thumbs.db
 
 # Scribe extraction cache (generated reference is kept in backend/public/docs)
 /backend/.scribe/
+/backend/.scribe_portal/
+/backend/.scribe_mobile/

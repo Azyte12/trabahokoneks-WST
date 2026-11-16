@@ -35,6 +35,7 @@ let pdf='%PDF-1.4\n';const offsets=[0];for(let i=0;i<pdfObjects.length;i++){offs
 const xref=Buffer.byteLength(pdf);pdf+='xref\n0 6\n0000000000 65535 f \n'+offsets.slice(1).map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
 fs.writeFileSync(documentFile,pdf);
 const env = { ...process.env, HANAPLY_BROWSER_TEST: '1', HANAPLY_BROWSER_PASSWORD: password, HANAPLY_BROWSER_PAYOUTS:payoutMode?'1':'0', HANAPLY_BROWSER_PAGINATION:process.argv.includes('--verification-only')?'1':'0', APP_ENV: 'local', APP_DEBUG: 'false', DB_CONNECTION: 'sqlite', DB_DATABASE: database, DB_URL: '', LARAVEL_STORAGE_PATH:testStorage, JWT_SECRET:crypto.randomBytes(64).toString('hex'), SESSION_DRIVER: 'file', SESSION_DOMAIN: 'localhost', SESSION_SECURE_COOKIE: 'false', CACHE_STORE: 'file', XENDIT_SECRET_KEY:'', XENDIT_WEBHOOK_TOKEN:'', XENDIT_LIVEMODE:'false', XENDIT_PAYOUTS_ENABLED:'false' };
+if (process.argv.includes('--documentation-only')) env.SANCTUM_STATEFUL_DOMAINS = 'localhost:3000,localhost:8000,localhost:' + backendPort;
 if(xenditCheckoutMode){env.HANAPLY_BROWSER_CHECKOUT='1';env.HANAPLY_BROWSER_SESSION=process.argv.find(arg=>arg.startsWith('--session-id='))?.slice(13)||'';delete env.XENDIT_SECRET_KEY;delete env.XENDIT_WEBHOOK_TOKEN;}
 const phpFlags = ['-d', 'variables_order=EGPCS'];
 if (mobileMode) env.HANAPLY_BROWSER_MOBILE = '1';
@@ -472,6 +473,33 @@ async function checkDocumentation() {
   await command('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await sleep(200);
   if(await evaluate('document.documentElement.scrollWidth>innerWidth'))throw new Error('API documentation overflows on mobile');
   pass('Scribe UI signs in with a test JWT and executes an authenticated category GET; exports download');
+  const token = await evaluate(`JSON.parse(document.getElementById('execution-response-content-POSTapi-v1-auth-login').textContent).data.access_token`);
+  const collection = JSON.parse(fs.readFileSync(path.join(root, 'public/docs/collection.json'), 'utf8'));
+  const collectionVariables = new Map();
+  require('node:vm').runInNewContext(collection.event[0].script.exec.join('\n'), {pm:{
+    response:{code:200, headers:{all:() => [{key:'Set-Cookie', value:'XSRF-TOKEN=' + encodeURIComponent('example=csrf+token') + '; Path=/'}]}, json:() => ({data:{access_token:token}})},
+    collectionVariables:{set:(key, value) => collectionVariables.set(key, value)},
+  }});
+  if (collectionVariables.get('jwt_token') !== token || collectionVariables.get('csrf_token') !== 'example=csrf+token') throw new Error('Postman response script did not capture JWT and decode CSRF');
+  pass('Complete Postman collection captures JWT and URL-decoded CSRF variables');
+  // Use the fixture server directly so same-origin cookies survive the test's API URL rewriting.
+  await command('Page.navigate', {url:'http://localhost:' + backendPort + '/docs/portal/index.html'});
+  await until(() => evaluate(`document.readyState==='complete'&&document.title==='Hanaply Web Portal API'&&Boolean(document.getElementById('btn-tryout-POSTlogin'))`), 'Portal reference did not load');
+  await evaluate(`(()=>{window.tryItOutBaseUrl=location.origin;tryItOut('POSTlogin');const form=document.getElementById('form-POSTlogin');form.querySelector('[name=email]').value='client@browser.example.test';form.querySelector('[name=password]').value=${JSON.stringify(password)};form.requestSubmit();})()`);
+  await until(() => evaluate(`document.getElementById('execution-response-status-POSTlogin').textContent.includes('200')`), 'Portal documentation cookie login failed');
+  await evaluate(`tryItOut('GETapi-me');document.getElementById('form-GETapi-me').requestSubmit()`);
+  await until(() => evaluate(`document.getElementById('execution-response-status-GETapi-me').textContent.includes('200')`), 'Portal documentation session read failed');
+  if (!await evaluate(`JSON.parse(document.getElementById('execution-response-content-GETapi-me').textContent).user.email==='client@browser.example.test'`)) throw new Error('Portal documentation returned the wrong account');
+  if (await evaluate('document.documentElement.scrollWidth>innerWidth')) throw new Error('Portal reference overflows on mobile');
+  pass('Portal reference initializes CSRF, signs in with cookies and reads the authenticated account');
+  await command('Page.navigate', {url:'http://localhost:8000/docs/mobile/index.html'});
+  await until(() => evaluate(`document.readyState==='complete'&&document.title==='Hanaply Android API'&&Boolean(document.getElementById('btn-tryout-GETapi-mobile-v1-account-profile'))`), 'Android reference did not load');
+  await evaluate(`(()=>{tryItOut('GETapi-mobile-v1-account-profile');const form=document.getElementById('form-GETapi-mobile-v1-account-profile');form.querySelector('[name=Authorization]').value='Bearer '+${JSON.stringify(token)};form.requestSubmit();})()`);
+  await until(() => evaluate(`document.getElementById('execution-response-status-GETapi-mobile-v1-account-profile').textContent.includes('200')`), 'Android documentation JWT read failed');
+  if (await evaluate('document.documentElement.scrollWidth>innerWidth')) throw new Error('Android reference overflows on mobile');
+  const screenshot = await command('Page.captureScreenshot', {format:'png'});
+  fs.writeFileSync(path.join(temp, 'android-api-documentation.png'), Buffer.from(screenshot.data, 'base64'));
+  pass('Android reference executes an authenticated JWT profile read at mobile width');
 }
 async function checkXenditCheckout(){
   await login('client');await navigate('/client/payments');await text('Client payment records');

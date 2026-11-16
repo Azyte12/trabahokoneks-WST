@@ -14,7 +14,9 @@ class ApiDocumentationUrlParameters extends Strategy
         preg_match_all('/\{([^}]+)\}/', $endpointData->uri, $matches);
         $parameters = [];
         foreach ($matches[1] as $name) {
-            $parameters[$name] = ['name' => $name, 'type' => 'integer', 'required' => true, 'description' => 'Record ID.', 'example' => 1];
+            $parameters[$name] = ['name' => $name, 'type' => $name === 'type' ? 'string' : 'integer', 'required' => true,
+                'description' => $name === 'type' ? 'Record collection: clients, categories, payments, reports, or jobs.' : 'Record ID.',
+                'example' => $name === 'type' ? 'jobs' : 1];
         }
 
         return $parameters;

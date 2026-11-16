@@ -1,0 +1,2463 @@
+{
+    "variable": [
+        {
+            "key": "baseUrl",
+            "value": "http://localhost:8000",
+            "type": "string"
+        },
+        {
+            "key": "jwt_token",
+            "value": "",
+            "type": "string"
+        },
+        {
+            "key": "csrf_token",
+            "value": "",
+            "type": "string"
+        },
+        {
+            "key": "xendit_callback_token",
+            "value": "",
+            "type": "string"
+        }
+    ],
+    "info": {
+        "name": "Hanaply API Documentation",
+        "_postman_id": "b94acdb8-7e5a-47b6-b829-af4defecad74",
+        "description": "Hanaply API reference. This section documents the Version 1 API from Lesson 26. Follow the links below for the web portal, Android API and complete Postman collection.",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+        "version": "1.0.0"
+    },
+    "item": [
+        {
+            "name": "Authentication",
+            "description": "\nJWT login, registration, account details, token rotation and revocation.",
+            "item": [
+                {
+                    "name": "Register a client or worker",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/auth/register",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/auth/register"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"full_name\":\"Example Worker\",\"email\":\"worker@example.test\",\"password\":\"ExamplePassword123!\",\"password_confirmation\":\"ExamplePassword123!\",\"role\":\"worker\",\"contact_number\":\"09123456789\"}"
+                        },
+                        "description": "Creates the role's profile transactionally. New workers are Pending and unavailable.\nPublic registration cannot create an administrator. Limited to 6 requests per minute.",
+                        "auth": {
+                            "type": "noauth"
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 201,
+                            "body": "{\"data\":{\"access_token\":\"EXAMPLE_JWT_REPLACE_WITH_YOUR_LOGIN_TOKEN\",\"token_type\":\"bearer\",\"expires_in\":3600},\"message\":\"Registration successful\",\"status\":201}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"full_name\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        },
+                        {
+                            "header": [],
+                            "code": 429,
+                            "body": "{\"errors\":[{\"status\":429,\"message\":\"Too Many Attempts.\",\"source\":\"\"}],\"message\":\"Too Many Attempts.\",\"status\":429}",
+                            "name": "Too Many Attempts."
+                        }
+                    ]
+                },
+                {
+                    "name": "Sign in and receive a JWT",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/auth/login",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/auth/login"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\"email\":\"client@example.test\",\"password\":\"ExamplePassword123!\"}"
+                        },
+                        "description": "Only active accounts can sign in. The access token includes role-based signed abilities;\nexpires_in is its lifetime in seconds. Limited to 5 requests per minute.",
+                        "auth": {
+                            "type": "noauth"
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":{\"access_token\":\"EXAMPLE_JWT_REPLACE_WITH_YOUR_LOGIN_TOKEN\",\"token_type\":\"bearer\",\"expires_in\":3600},\"message\":\"Login successful\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Invalid email or password.\",\"source\":\"\"}],\"message\":\"Invalid email or password.\",\"status\":401}",
+                            "name": "Invalid email or password."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"email\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        },
+                        {
+                            "header": [],
+                            "code": 429,
+                            "body": "{\"errors\":[{\"status\":429,\"message\":\"Too Many Attempts.\",\"source\":\"\"}],\"message\":\"Too Many Attempts.\",\"status\":429}",
+                            "name": "Too Many Attempts."
+                        }
+                    ]
+                },
+                {
+                    "name": "Get the authenticated account",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/auth/me",
+                            "query": [
+                                {
+                                    "key": "include",
+                                    "value": "",
+                                    "description": "Optional relationship: worker_profile.",
+                                    "disabled": true
+                                }
+                            ],
+                            "raw": "{{baseUrl}}/api/v1/auth/me?include="
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "Returns this token owner's private account details. An explicitly included worker_profile\nis null for clients and administrators. Only the supported relationship can be included.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":{\"user_id\":1,\"full_name\":\"Example Client\",\"email\":\"client@example.test\",\"contact_number\":\"09123456789\",\"role\":\"client\",\"account_status\":\"active\"},\"message\":\"User retrieved.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"include\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Rotate the access token",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/auth/refresh",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/auth/refresh"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "Returns a replacement token and invalidates the old token. Replace your stored token\nbefore making further requests. Limited to 6 requests per minute.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":{\"access_token\":\"EXAMPLE_JWT_REPLACE_WITH_YOUR_LOGIN_TOKEN\",\"token_type\":\"bearer\",\"expires_in\":3600},\"message\":\"Token refreshed.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 429,
+                            "body": "{\"errors\":[{\"status\":429,\"message\":\"Too Many Attempts.\",\"source\":\"\"}],\"message\":\"Too Many Attempts.\",\"status\":429}",
+                            "name": "Too Many Attempts."
+                        }
+                    ]
+                },
+                {
+                    "name": "Revoke the access token",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/auth/logout",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/auth/logout"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "Invalidates this token; subsequent authenticated requests with it return 401.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":null,\"message\":\"Successfully logged out.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Service categories",
+            "description": "\nActive accounts can read categories. Only administrators with the matching JWT ability can write.",
+            "item": [
+                {
+                    "name": "List service categories",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/skill-categories",
+                            "query": [
+                                {
+                                    "key": "page",
+                                    "value": "1",
+                                    "description": "Page number.",
+                                    "disabled": false
+                                }
+                            ],
+                            "raw": "{{baseUrl}}/api/v1/skill-categories?page=1"
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "Returns 10 categories per page, ordered by name. Clients and workers see active\ncategories only. Administrators can also see inactive categories.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"current_page\":1,\"data\":[{\"category_id\":1,\"category_name\":\"Carpentry\",\"description\":\"Woodwork and repairs.\",\"is_active\":true}],\"first_page_url\":\"http://localhost:8000/api/v1/skill-categories?page=1\",\"from\":1,\"last_page\":1,\"last_page_url\":\"http://localhost:8000/api/v1/skill-categories?page=1\",\"links\":[{\"url\":null,\"label\":\"&laquo; Previous\",\"page\":null,\"active\":false},{\"url\":\"http://localhost:8000/api/v1/skill-categories?page=1\",\"label\":\"1\",\"page\":1,\"active\":true},{\"url\":null,\"label\":\"Next &raquo;\",\"page\":null,\"active\":false}],\"next_page_url\":null,\"path\":\"http://localhost:8000/api/v1/skill-categories\",\"per_page\":10,\"prev_page_url\":null,\"to\":1,\"total\":1}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"page\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Create a service category",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/skill-categories",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/skill-categories"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "[]"
+                        },
+                        "description": "Requires an administrator and category:create. Returns 201 with a Location header.\nDuplicate category names return 422. Creation and its audit entry are transactional.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 201,
+                            "body": "{\"data\":{\"category_id\":1,\"category_name\":\"Carpentry\",\"description\":\"Woodwork and repairs.\",\"is_active\":true},\"message\":\"Service category created.\",\"status\":201}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"data.type\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Get a service category",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/skill-categories/:skillCategory",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/skill-categories/:skillCategory",
+                            "variable": [
+                                {
+                                    "id": "skillCategory",
+                                    "key": "skillCategory",
+                                    "value": 1,
+                                    "description": "Category ID."
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "Inactive categories are hidden with 404 from clients and workers.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":{\"category_id\":1,\"category_name\":\"Carpentry\",\"description\":\"Woodwork and repairs.\",\"is_active\":true},\"message\":\"Service category retrieved.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        }
+                    ]
+                },
+                {
+                    "name": "Delete an unused category",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/skill-categories/:skillCategory",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/skill-categories/:skillCategory",
+                            "variable": [
+                                {
+                                    "id": "skillCategory",
+                                    "key": "skillCategory",
+                                    "value": 1,
+                                    "description": "Category ID."
+                                }
+                            ]
+                        },
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "Requires an administrator and category:delete. Returns 409 if worker skills or bookings\nreference the category; deactivate it with PATCH instead. Deletion is audited.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":null,\"message\":\"Service category deleted.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 409,
+                            "body": "{\"errors\":[{\"status\":409,\"message\":\"This category is in use. Deactivate it instead.\",\"source\":\"\"}],\"message\":\"This category is in use. Deactivate it instead.\",\"status\":409}",
+                            "name": "This category is in use. Deactivate it instead."
+                        }
+                    ]
+                },
+                {
+                    "name": "Replace a service category",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/skill-categories/:skillCategory",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/skill-categories/:skillCategory",
+                            "variable": [
+                                {
+                                    "id": "skillCategory",
+                                    "key": "skillCategory",
+                                    "value": 1,
+                                    "description": "Category ID."
+                                }
+                            ]
+                        },
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "[]"
+                        },
+                        "description": "Requires an administrator and category:replace. PUT requires every editable field;\ndescription must be present but may be null. Real changes are audited.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":{\"category_id\":1,\"category_name\":\"Carpentry\",\"description\":\"Woodwork and repairs.\",\"is_active\":true},\"message\":\"Service category replaced.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"data.type\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Update selected category fields",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/skill-categories/:skillCategory",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/skill-categories/:skillCategory",
+                            "variable": [
+                                {
+                                    "id": "skillCategory",
+                                    "key": "skillCategory",
+                                    "value": 1,
+                                    "description": "Category ID."
+                                }
+                            ]
+                        },
+                        "method": "PATCH",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "[]"
+                        },
+                        "description": "Requires an administrator and category:update. Submit at least one editable field.\nOmitted fields are preserved. A nullable description can be cleared with null.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":{\"category_id\":1,\"category_name\":\"Carpentry\",\"description\":\"Woodwork and repairs.\",\"is_active\":true},\"message\":\"Service category updated.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"data.attributes.category_name\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Worker profiles",
+            "description": "\nPublic-facing worker fields for authenticated accounts; identity documents are never included.",
+            "item": [
+                {
+                    "name": "Search worker profiles",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/worker-profiles",
+                            "query": [
+                                {
+                                    "key": "page",
+                                    "value": "1",
+                                    "description": "Page number.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "name",
+                                    "value": "",
+                                    "description": "Name or * wildcard pattern, up to 150 characters.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "verification_status",
+                                    "value": "",
+                                    "description": "Comma-separated Pending, Verified, Rejected or Needs Review.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "is_available",
+                                    "value": "",
+                                    "description": "Availability; 0 correctly filters unavailable workers.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "createdAt",
+                                    "value": "",
+                                    "description": "Date or ordered date range: YYYY-MM-DD,YYYY-MM-DD.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "updatedAt",
+                                    "value": "",
+                                    "description": "Date or ordered date range: YYYY-MM-DD,YYYY-MM-DD.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "include",
+                                    "value": "",
+                                    "description": "Comma-separated user,skills; user exposes only ID and name.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "sort",
+                                    "value": "",
+                                    "description": "Comma-separated name,base_rate,years_experience,verification_status,is_available,createdAt,updatedAt; prefix - for descending.",
+                                    "disabled": true
+                                }
+                            ],
+                            "raw": "{{baseUrl}}/api/v1/worker-profiles?page=1&name=&verification_status=&is_available=&createdAt=&updatedAt=&include=&sort="
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "Returns compact summaries, 10 per page. Only * is a text wildcard; % and _ are literal.\nMultiple filters combine. Unsupported sort fields are ignored; unsupported includes return 422.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"current_page\":1,\"data\":[{\"worker_id\":1,\"user_id\":2,\"full_name\":\"Example Worker\",\"base_rate\":\"250.00\",\"years_experience\":3,\"verification_status\":\"Pending\",\"is_available\":false,\"links\":{\"self\":\"http://localhost:8000/api/v1/worker-profiles/1\"}}],\"first_page_url\":\"http://localhost:8000/api/v1/worker-profiles?page=1\",\"from\":1,\"last_page\":1,\"last_page_url\":\"http://localhost:8000/api/v1/worker-profiles?page=1\",\"links\":[{\"url\":null,\"label\":\"&laquo; Previous\",\"page\":null,\"active\":false},{\"url\":\"http://localhost:8000/api/v1/worker-profiles?page=1\",\"label\":\"1\",\"page\":1,\"active\":true},{\"url\":null,\"label\":\"Next &raquo;\",\"page\":null,\"active\":false}],\"next_page_url\":null,\"path\":\"http://localhost:8000/api/v1/worker-profiles\",\"per_page\":10,\"prev_page_url\":null,\"to\":1,\"total\":1}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"page\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Get a worker profile",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/worker-profiles/:workerProfile",
+                            "query": [
+                                {
+                                    "key": "include",
+                                    "value": "",
+                                    "description": "Comma-separated user,skills.",
+                                    "disabled": true
+                                }
+                            ],
+                            "raw": "{{baseUrl}}/api/v1/worker-profiles/:workerProfile?include=",
+                            "variable": [
+                                {
+                                    "id": "workerProfile",
+                                    "key": "workerProfile",
+                                    "value": 1,
+                                    "description": "Worker profile ID, not the user ID."
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "Adds bio, operating radius and service coordinates to the summary. Administrators also\nreceive timestamps. Private documents, contact numbers and account emails are excluded.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":{\"worker_id\":1,\"user_id\":2,\"full_name\":\"Example Worker\",\"base_rate\":\"250.00\",\"years_experience\":3,\"verification_status\":\"Pending\",\"is_available\":false,\"links\":{\"self\":\"http://localhost:8000/api/v1/worker-profiles/1\"},\"bio\":\"Example local repair services.\",\"operating_radius_km\":\"10.00\",\"latitude\":\"12.75000000\",\"longitude\":\"121.49000000\"},\"message\":\"Worker profile retrieved.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"include\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Find workers within a service category",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/skill-categories/:skillCategory/worker-profiles",
+                            "query": [
+                                {
+                                    "key": "page",
+                                    "value": "1",
+                                    "description": "Page number.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "name",
+                                    "value": "",
+                                    "description": "Name or * wildcard pattern.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "verification_status",
+                                    "value": "",
+                                    "description": "Comma-separated Pending,Verified,Rejected,Needs Review.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "is_available",
+                                    "value": "",
+                                    "description": "Availability.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "createdAt",
+                                    "value": "",
+                                    "description": "Date or ordered YYYY-MM-DD date range.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "updatedAt",
+                                    "value": "",
+                                    "description": "Date or ordered YYYY-MM-DD date range.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "include",
+                                    "value": "",
+                                    "description": "Comma-separated user,skills.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "sort",
+                                    "value": "",
+                                    "description": "Worker directory sort fields, with - for descending.",
+                                    "disabled": true
+                                }
+                            ],
+                            "raw": "{{baseUrl}}/api/v1/skill-categories/:skillCategory/worker-profiles?page=1&name=&verification_status=&is_available=&createdAt=&updatedAt=&include=&sort=",
+                            "variable": [
+                                {
+                                    "id": "skillCategory",
+                                    "key": "skillCategory",
+                                    "value": 1,
+                                    "description": "Category ID."
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "Scopes results to this category before filtering. Supports the same filters as the worker\ndirectory. Inactive categories are inaccessible to non-administrators.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"current_page\":1,\"data\":[{\"worker_id\":1,\"user_id\":2,\"full_name\":\"Example Worker\",\"base_rate\":\"250.00\",\"years_experience\":3,\"verification_status\":\"Pending\",\"is_available\":false,\"links\":{\"self\":\"http://localhost:8000/api/v1/worker-profiles/1\"}}],\"first_page_url\":\"http://localhost:8000/api/v1/skill-categories/1/worker-profiles?page=1\",\"from\":1,\"last_page\":1,\"last_page_url\":\"http://localhost:8000/api/v1/skill-categories/1/worker-profiles?page=1\",\"links\":[{\"url\":null,\"label\":\"&laquo; Previous\",\"page\":null,\"active\":false},{\"url\":\"http://localhost:8000/api/v1/skill-categories/1/worker-profiles?page=1\",\"label\":\"1\",\"page\":1,\"active\":true},{\"url\":null,\"label\":\"Next &raquo;\",\"page\":null,\"active\":false}],\"next_page_url\":null,\"path\":\"http://localhost:8000/api/v1/skill-categories/1/worker-profiles\",\"per_page\":10,\"prev_page_url\":null,\"to\":1,\"total\":1}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"page\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Worker skills",
+            "description": "\nWorkers manage their own skills; administrators need the matching signed ability and an audit reason for writes.\nWorker PUT replacement is administrator-only. Clients cannot access skill-management endpoints.",
+            "item": [
+                {
+                    "name": "Add a worker skill",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/worker-skills",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/worker-skills"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "[]"
+                        },
+                        "description": "Requires worker-skill:own:create or administrator worker-skill:create. A category must be\nactive and cannot be added twice to the same worker. Returns 201 with a Location header.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 201,
+                            "body": "{\"data\":{\"worker_skill_id\":1,\"worker_id\":1,\"category_id\":1,\"years_experience\":3},\"message\":\"Worker skill created.\",\"status\":201}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"data.type\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Get a managed worker skill",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/worker-skills/:workerSkill",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/worker-skills/:workerSkill",
+                            "variable": [
+                                {
+                                    "id": "workerSkill",
+                                    "key": "workerSkill",
+                                    "value": 1,
+                                    "description": "Worker skill record ID."
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "Restricted to its owner or an authorized administrator.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":{\"worker_skill_id\":1,\"worker_id\":1,\"category_id\":1,\"years_experience\":3},\"message\":\"Worker skill retrieved.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        }
+                    ]
+                },
+                {
+                    "name": "Update selected skill fields",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/worker-skills/:workerSkill",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/worker-skills/:workerSkill",
+                            "variable": [
+                                {
+                                    "id": "workerSkill",
+                                    "key": "workerSkill",
+                                    "value": 1,
+                                    "description": "Worker skill record ID."
+                                }
+                            ]
+                        },
+                        "method": "PATCH",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "[]"
+                        },
+                        "description": "Requires worker-skill:own:update for the owner or administrator worker-skill:update.\nSubmit at least one field. The worker relationship cannot be reassigned.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":{\"worker_skill_id\":1,\"worker_id\":1,\"category_id\":1,\"years_experience\":3},\"message\":\"Worker skill updated.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"data.attributes.category_id\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Replace a worker skill (administrator)",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/worker-skills/:workerSkill",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/worker-skills/:workerSkill",
+                            "variable": [
+                                {
+                                    "id": "workerSkill",
+                                    "key": "workerSkill",
+                                    "value": 1,
+                                    "description": "Worker skill record ID."
+                                }
+                            ]
+                        },
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "[]"
+                        },
+                        "description": "Requires administrator worker-skill:replace. Both editable fields must be present;\nyears_experience may be null. The worker relationship cannot change.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":{\"worker_skill_id\":1,\"worker_id\":1,\"category_id\":1,\"years_experience\":3},\"message\":\"Worker skill replaced.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"data.attributes.category_id\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Remove a worker skill",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/worker-skills/:workerSkill",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/worker-skills/:workerSkill",
+                            "variable": [
+                                {
+                                    "id": "workerSkill",
+                                    "key": "workerSkill",
+                                    "value": 1,
+                                    "description": "Worker skill record ID."
+                                }
+                            ]
+                        },
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "[]"
+                        },
+                        "description": "Requires worker-skill:own:delete for the owner or administrator worker-skill:delete.\nRemoving a service can require worker profile reverification.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":null,\"message\":\"Worker skill deleted.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"data.meta.reason\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "List a worker's managed skills",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/worker-profiles/:workerProfile/skills",
+                            "query": [
+                                {
+                                    "key": "page",
+                                    "value": "1",
+                                    "description": "Page number.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "category_id",
+                                    "value": "",
+                                    "description": "Filter by category ID.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "createdAt",
+                                    "value": "",
+                                    "description": "Date or ordered YYYY-MM-DD date range.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "sort",
+                                    "value": "",
+                                    "description": "Comma-separated category_id,years_experience,createdAt; - for descending.",
+                                    "disabled": true
+                                }
+                            ],
+                            "raw": "{{baseUrl}}/api/v1/worker-profiles/:workerProfile/skills?page=1&category_id=&createdAt=&sort=",
+                            "variable": [
+                                {
+                                    "id": "workerProfile",
+                                    "key": "workerProfile",
+                                    "value": 1,
+                                    "description": "Parent worker profile ID."
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "Returns 10 records per page. Clients cannot use this management list.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"current_page\":1,\"data\":[{\"worker_skill_id\":1,\"worker_id\":1,\"category_id\":1,\"years_experience\":3}],\"first_page_url\":\"http://localhost:8000/api/v1/worker-profiles/1/skills?page=1\",\"from\":1,\"last_page\":1,\"last_page_url\":\"http://localhost:8000/api/v1/worker-profiles/1/skills?page=1\",\"links\":[{\"url\":null,\"label\":\"&laquo; Previous\",\"page\":null,\"active\":false},{\"url\":\"http://localhost:8000/api/v1/worker-profiles/1/skills?page=1\",\"label\":\"1\",\"page\":1,\"active\":true},{\"url\":null,\"label\":\"Next &raquo;\",\"page\":null,\"active\":false}],\"next_page_url\":null,\"path\":\"http://localhost:8000/api/v1/worker-profiles/1/skills\",\"per_page\":10,\"prev_page_url\":null,\"to\":1,\"total\":1}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"page\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Add a skill to this worker",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/worker-profiles/:workerProfile/skills",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/worker-profiles/:workerProfile/skills",
+                            "variable": [
+                                {
+                                    "id": "workerProfile",
+                                    "key": "workerProfile",
+                                    "value": 1,
+                                    "description": "Parent worker profile ID."
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "[]"
+                        },
+                        "description": "The URL supplies the worker; data.relationships is prohibited. Requires the same create\nability as the flat skill endpoint. Administrator writes require an audit reason.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 201,
+                            "body": "{\"data\":{\"worker_skill_id\":1,\"worker_id\":1,\"category_id\":1,\"years_experience\":3},\"message\":\"Worker skill created.\",\"status\":201}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"data.attributes.category_id\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Get a skill belonging to this worker",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/worker-profiles/:workerProfile/skills/:workerSkill",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/worker-profiles/:workerProfile/skills/:workerSkill",
+                            "variable": [
+                                {
+                                    "id": "workerProfile",
+                                    "key": "workerProfile",
+                                    "value": 1,
+                                    "description": "Parent worker profile ID."
+                                },
+                                {
+                                    "id": "workerSkill",
+                                    "key": "workerSkill",
+                                    "value": 1,
+                                    "description": "Skill record ID belonging to this parent."
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "Both parent ownership and the nested skill's parent are checked.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":{\"worker_skill_id\":1,\"worker_id\":1,\"category_id\":1,\"years_experience\":3},\"message\":\"Worker skill retrieved.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        }
+                    ]
+                },
+                {
+                    "name": "Remove a skill belonging to this worker",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/worker-profiles/:workerProfile/skills/:workerSkill",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/worker-profiles/:workerProfile/skills/:workerSkill",
+                            "variable": [
+                                {
+                                    "id": "workerProfile",
+                                    "key": "workerProfile",
+                                    "value": 1,
+                                    "description": "Parent worker profile ID."
+                                },
+                                {
+                                    "id": "workerSkill",
+                                    "key": "workerSkill",
+                                    "value": 1,
+                                    "description": "Skill record ID belonging to this parent."
+                                }
+                            ]
+                        },
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "[]"
+                        },
+                        "description": "Requires worker-skill:own:delete for the owner or worker-skill:delete for administrators.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":null,\"message\":\"Worker skill deleted.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"data.meta.reason\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Replace a nested skill (administrator)",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/worker-profiles/:workerProfile/skills/:workerSkill",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/worker-profiles/:workerProfile/skills/:workerSkill",
+                            "variable": [
+                                {
+                                    "id": "workerProfile",
+                                    "key": "workerProfile",
+                                    "value": 1,
+                                    "description": "Parent worker profile ID."
+                                },
+                                {
+                                    "id": "workerSkill",
+                                    "key": "workerSkill",
+                                    "value": 1,
+                                    "description": "Skill record ID belonging to this parent."
+                                }
+                            ]
+                        },
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "[]"
+                        },
+                        "description": "Requires worker-skill:replace. Both editable fields must be present; years_experience\nmay be null. The URL identifies the parent and the relationship cannot be changed.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":{\"worker_skill_id\":1,\"worker_id\":1,\"category_id\":1,\"years_experience\":3},\"message\":\"Worker skill replaced.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"data.attributes.category_id\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Update a skill belonging to this worker",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/worker-profiles/:workerProfile/skills/:workerSkill",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/worker-profiles/:workerProfile/skills/:workerSkill",
+                            "variable": [
+                                {
+                                    "id": "workerProfile",
+                                    "key": "workerProfile",
+                                    "value": 1,
+                                    "description": "Parent worker profile ID."
+                                },
+                                {
+                                    "id": "workerSkill",
+                                    "key": "workerSkill",
+                                    "value": 1,
+                                    "description": "Skill record ID belonging to this parent."
+                                }
+                            ]
+                        },
+                        "method": "PATCH",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "[]"
+                        },
+                        "description": "PATCH preserves omitted fields. Worker owners need worker-skill:own:update;\nadministrators need worker-skill:update and an audit reason.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":{\"worker_skill_id\":1,\"worker_id\":1,\"category_id\":1,\"years_experience\":3},\"message\":\"Worker skill updated.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"data.attributes.category_id\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Administrator accounts",
+            "description": "\nPrivate account management. Every endpoint requires an active administrator and its matching JWT ability.",
+            "item": [
+                {
+                    "name": "List accounts (administrator)",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/users",
+                            "query": [
+                                {
+                                    "key": "page",
+                                    "value": "1",
+                                    "description": "Page number.",
+                                    "disabled": false
+                                },
+                                {
+                                    "key": "full_name",
+                                    "value": "",
+                                    "description": "Full name or * wildcard pattern.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "email",
+                                    "value": "",
+                                    "description": "Email or * wildcard pattern.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "role",
+                                    "value": "",
+                                    "description": "One of client,worker,admin.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "account_status",
+                                    "value": "",
+                                    "description": "One of active,inactive,suspended.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "createdAt",
+                                    "value": "",
+                                    "description": "Date or ordered YYYY-MM-DD date range.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "updatedAt",
+                                    "value": "",
+                                    "description": "Date or ordered YYYY-MM-DD date range.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "sort",
+                                    "value": "",
+                                    "description": "Comma-separated full_name,email,createdAt,updatedAt; - for descending.",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "include",
+                                    "value": "",
+                                    "description": "Optional worker_profile relationship.",
+                                    "disabled": true
+                                }
+                            ],
+                            "raw": "{{baseUrl}}/api/v1/users?page=1&full_name=&email=&role=&account_status=&createdAt=&updatedAt=&sort=&include="
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "Requires user:read. Returns 10 private account records per page and never returns passwords.\nThe * character is the only text wildcard. Includes are optional and validated.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"current_page\":1,\"data\":[{\"user_id\":1,\"full_name\":\"Example Client\",\"email\":\"client@example.test\",\"contact_number\":\"09123456789\",\"role\":\"client\",\"account_status\":\"active\"}],\"first_page_url\":\"http://localhost:8000/api/v1/users?page=1\",\"from\":1,\"last_page\":1,\"last_page_url\":\"http://localhost:8000/api/v1/users?page=1\",\"links\":[{\"url\":null,\"label\":\"&laquo; Previous\",\"page\":null,\"active\":false},{\"url\":\"http://localhost:8000/api/v1/users?page=1\",\"label\":\"1\",\"page\":1,\"active\":true},{\"url\":null,\"label\":\"Next &raquo;\",\"page\":null,\"active\":false}],\"next_page_url\":null,\"path\":\"http://localhost:8000/api/v1/users\",\"per_page\":10,\"prev_page_url\":null,\"to\":1,\"total\":1}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"page\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Create an account (administrator)",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/users",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/users"
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "[]"
+                        },
+                        "description": "Requires user:create. Can create client or worker accounts, not administrators.\nWorker accounts receive a Pending, unavailable service profile. Returns a Location header.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 201,
+                            "body": "{\"data\":{\"user_id\":1,\"full_name\":\"Example Client\",\"email\":\"client@example.test\",\"contact_number\":\"09123456789\",\"role\":\"client\",\"account_status\":\"active\"},\"message\":\"User created.\",\"status\":201}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"data.type\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Get an account (administrator)",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/users/:user",
+                            "query": [
+                                {
+                                    "key": "include",
+                                    "value": "",
+                                    "description": "Optional worker_profile relationship.",
+                                    "disabled": true
+                                }
+                            ],
+                            "raw": "{{baseUrl}}/api/v1/users/:user?include=",
+                            "variable": [
+                                {
+                                    "id": "user",
+                                    "key": "user",
+                                    "value": 1,
+                                    "description": "Account user ID."
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "Requires user:read. Only an administrator can retrieve another account through this resource.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":{\"user_id\":1,\"full_name\":\"Example Client\",\"email\":\"client@example.test\",\"contact_number\":\"09123456789\",\"role\":\"client\",\"account_status\":\"active\"},\"message\":\"User retrieved.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"include\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Delete an unused account (administrator)",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/users/:user",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/users/:user",
+                            "variable": [
+                                {
+                                    "id": "user",
+                                    "key": "user",
+                                    "value": 1,
+                                    "description": "Target client or worker user ID."
+                                }
+                            ]
+                        },
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": null,
+                        "description": "Requires user:delete. Administrators and accounts with linked data or history are protected.\nReturns 409 when linked records exist; deactivate such accounts with PATCH instead.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":null,\"message\":\"User deleted.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 409,
+                            "body": "{\"errors\":[{\"status\":409,\"message\":\"This account has saved data or history. Deactivate it instead.\",\"source\":\"\"}],\"message\":\"This account has saved data or history. Deactivate it instead.\",\"status\":409}",
+                            "name": "This account has saved data or history. Deactivate it instead."
+                        }
+                    ]
+                },
+                {
+                    "name": "Replace an account (administrator)",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/users/:user",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/users/:user",
+                            "variable": [
+                                {
+                                    "id": "user",
+                                    "key": "user",
+                                    "value": 1,
+                                    "description": "Target client or worker user ID."
+                                }
+                            ]
+                        },
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "[]"
+                        },
+                        "description": "Requires user:replace. Supply every editable field, including a confirmed password.\nAccount role cannot change, administrators cannot be replaced, and self-suspension is prohibited.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":{\"user_id\":1,\"full_name\":\"Example Client\",\"email\":\"client@example.test\",\"contact_number\":\"09123456789\",\"role\":\"client\",\"account_status\":\"active\"},\"message\":\"User replaced.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"data.type\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                },
+                {
+                    "name": "Update selected account fields (administrator)",
+                    "request": {
+                        "url": {
+                            "host": "{{baseUrl}}",
+                            "path": "api/v1/users/:user",
+                            "query": [],
+                            "raw": "{{baseUrl}}/api/v1/users/:user",
+                            "variable": [
+                                {
+                                    "id": "user",
+                                    "key": "user",
+                                    "value": 1,
+                                    "description": "Target client or worker user ID."
+                                }
+                            ]
+                        },
+                        "method": "PATCH",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "[]"
+                        },
+                        "description": "Requires user:update. Submit at least one editable field; omitted fields are preserved.\nRole changes and changes to administrator accounts are prohibited. Password changes require confirmation.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{jwt_token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "response": [
+                        {
+                            "header": [],
+                            "code": 200,
+                            "body": "{\"data\":{\"user_id\":1,\"full_name\":\"Example Client\",\"email\":\"client@example.test\",\"contact_number\":\"09123456789\",\"role\":\"client\",\"account_status\":\"active\"},\"message\":\"User updated.\",\"status\":200}",
+                            "name": "Illustrative success; not a live database response"
+                        },
+                        {
+                            "header": [],
+                            "code": 401,
+                            "body": "{\"errors\":[{\"status\":401,\"message\":\"Unauthenticated.\",\"source\":\"\"}],\"message\":\"Unauthenticated.\",\"status\":401}",
+                            "name": "Unauthenticated."
+                        },
+                        {
+                            "header": [],
+                            "code": 403,
+                            "body": "{\"errors\":[{\"status\":403,\"message\":\"You are not authorized to perform this action.\",\"source\":\"\"}],\"message\":\"You are not authorized to perform this action.\",\"status\":403}",
+                            "name": "You are not authorized to perform this action."
+                        },
+                        {
+                            "header": [],
+                            "code": 404,
+                            "body": "{\"errors\":[{\"status\":404,\"message\":\"The resource cannot be found.\",\"source\":\"\"}],\"message\":\"The resource cannot be found.\",\"status\":404}",
+                            "name": "The resource cannot be found."
+                        },
+                        {
+                            "header": [],
+                            "code": 422,
+                            "body": "{\"errors\":[{\"status\":422,\"message\":\"The supplied field is invalid.\",\"source\":\"data.attributes.full_name\"}],\"message\":\"The supplied field is invalid.\",\"status\":422}",
+                            "name": "The supplied field is invalid."
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "auth": {
+        "type": "noauth"
+    },
+    "event": [
+        {
+            "listen": "test",
+            "script": {
+                "type": "text/javascript",
+                "exec": [
+                    "const cookies = pm.response.headers.all().filter(header => header.key.toLowerCase() === 'set-cookie');",
+                    "for (const cookie of cookies) {",
+                    "    const match = cookie.value.match(/^XSRF-TOKEN=([^;]+)/);",
+                    "    if (match) pm.collectionVariables.set('csrf_token', decodeURIComponent(match[1]));",
+                    "}",
+                    "try {",
+                    "    const body = pm.response.json();",
+                    "    if (pm.response.code >= 200 && pm.response.code < 300 && body.data && body.data.access_token) {",
+                    "        pm.collectionVariables.set('jwt_token', body.data.access_token);",
+                    "    }",
+                    "} catch (error) {",
+                    "    // Empty and binary responses do not contain JSON tokens.",
+                    "}"
+                ]
+            }
+        }
+    ]
+}

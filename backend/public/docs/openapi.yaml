@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: 'Hanaply API Documentation'
-  description: 'API Masterclass Lesson 26: the Hanaply version 1 API for authentication, worker discovery, service categories, worker skills, and administrator account management.'
+  description: 'Hanaply API reference. This section documents the Version 1 API from Lesson 26. Follow the links below for the web portal, Android API and complete Postman collection.'
   version: 1.0.0
 servers:
   -

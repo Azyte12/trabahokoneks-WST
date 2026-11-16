@@ -11,6 +11,9 @@ class ApiDocumentationResponses extends Strategy
 {
     public function __invoke(ExtractedEndpointData $endpointData, array $routeRules = []): array
     {
+        if (! str_starts_with($endpointData->route->uri(), 'api/v1/')) {
+            return [];
+        }
         [$controller, $action] = explode('@', $endpointData->route->getActionName());
         $controller = class_basename($controller);
         $status = in_array($action, ['register', 'store'], true) ? 201 : 200;
