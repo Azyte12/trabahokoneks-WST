@@ -12,7 +12,7 @@ use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 
 Route::prefix('auth')->name('auth.')->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->group(function (): void {
     Route::post('register', [AuthController::class, 'register'])->middleware('throttle:6,1')->name('register');
-    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login');
+    Route::post('login', [AuthController::class, 'login'])->middleware('login.attempts')->name('login');
     Route::middleware(['auth.v1:token', 'active'])->group(function (): void {
         Route::get('me', [AuthController::class, 'me'])->name('me');
         Route::post('refresh', [AuthController::class, 'refresh'])->middleware('throttle:6,1')->name('refresh');

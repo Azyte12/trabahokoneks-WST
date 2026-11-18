@@ -23,7 +23,7 @@ export default function AdminManagementPanel({ section }) {
   const accounts = ['Client accounts', 'Worker accounts'].includes(section), settings = section === 'System settings';
   const [data, setData] = useState(null), [page, setPage] = useState(1), [busy, setBusy] = useState(true), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [search, setSearch] = useState(''), [query, setQuery] = useState(''), [status, setStatus] = useState('');
-  const [editing, setEditing] = useState(null), [form, setForm] = useState(emptyCategory), [ranking, setRanking] = useState(null);
+  const [editing, setEditing] = useState(null), [form, setForm] = useState(emptyCategory), [ranking, setRanking] = useState(null), [loginSecurity, setLoginSecurity] = useState(null);
   const [account,setAccount]=useState(null),[categoryOpen,setCategoryOpen]=useState(false);
   const [settingsModal, setSettingsModal] = useState(null), [appearanceBusy, setAppearanceBusy] = useState(false);
   const load = useCallback(async (signal) => {
@@ -31,7 +31,10 @@ export default function AdminManagementPanel({ section }) {
     const response = await api.get(endpoint, { signal, params: { page, search: query, status: status || undefined, role: section === 'Worker accounts' ? 'worker' : 'client' } });
     if (signal?.aborted) return;
     setData(response.data);
-    if (settings) setRanking({ ...response.data.ranking, reason: '' });
+    if (settings) {
+      setRanking({ ...response.data.ranking, reason: '' });
+      setLoginSecurity({ ...response.data.login_security, reason: '' });
+    }
   }, [settings, accounts, page, query, status, section]);
   useEffect(() => { const controller = new AbortController(); setBusy(true); load(controller.signal).catch(e => { if (!controller.signal.aborted) setError(errorText(e)); }).finally(() => { if (!controller.signal.aborted) setBusy(false); }); return () => controller.abort(); }, [load]);
   async function save(action) {
@@ -63,14 +66,18 @@ export default function AdminManagementPanel({ section }) {
     {settings && <><div className="ho-table-wrap"><table className="ho-data-table settings-table"><caption className="ho-sr-only">System settings</caption><thead><tr><th scope="col">Setting</th><th scope="col">Details</th><th scope="col" className="ho-cell-actions">Action</th></tr></thead><tbody>
       <tr><td><strong>Appearance</strong></td><td>System colors for the landing page and all portals.</td><td className="ho-cell-actions"><button className="ho-button-secondary" onClick={() => { setError(''); setSettingsModal('appearance'); }}>Edit appearance</button></td></tr>
       <tr><td><strong>Worker ranking</strong></td><td>Rating, distance, completed jobs, and experience weights.</td><td className="ho-cell-actions"><button className="ho-button-secondary" disabled={busy || !ranking} onClick={() => { setError(''); setRanking({ ...ranking, reason:'' }); setSettingsModal('ranking'); }}>Edit ranking</button></td></tr>
+      <tr><td><strong>Login security</strong></td><td>{loginSecurity ? `${loginSecurity.attempt_limit} unsuccessful attempts, then a ${loginSecurity.lockout_minutes}-minute lockout.` : 'Loading login security settings…'}</td><td className="ho-cell-actions"><button className="ho-button-secondary" disabled={busy || !loginSecurity} onClick={() => { setError(''); setLoginSecurity({ ...loginSecurity, reason:'' }); setSettingsModal('login-security'); }}>Edit login attempts</button></td></tr>
       <tr><td><strong>Payments</strong></td><td>Xendit test checkout configuration.</td><td className="ho-cell-actions"><button className="ho-button-secondary" disabled={busy || !data?.payments} onClick={() => setSettingsModal('payments')}>View payment settings</button></td></tr>
     </tbody></table></div>
-    {settingsModal && <PortalModal title={{ ranking:'Worker ranking', appearance:'Appearance', payments:'Payment settings' }[settingsModal]} busy={busy || appearanceBusy} onClose={() => setSettingsModal(null)}>
+    {settingsModal && <PortalModal title={{ ranking:'Worker ranking', appearance:'Appearance', 'login-security':'Login security', payments:'Payment settings' }[settingsModal]} busy={busy || appearanceBusy} onClose={() => setSettingsModal(null)}>
       {error && <p role="alert" className="ho-error">{error}</p>}
       {settingsModal === 'appearance' && <AppearanceSettings onBusyChange={setAppearanceBusy} onSaved={text => { setNotice(text); setSettingsModal(null); }} />}
       {settingsModal === 'ranking' && ranking && <form className="ho-form" onSubmit={async e => { e.preventDefault(); if (await save(() => api.put('/api/admin/settings', { ...Object.fromEntries(weights.map(([key]) => [key, Number(ranking[key])])), reason: ranking.reason }))) setSettingsModal(null); }}>
       <h3>Worker ranking</h3>{weights.map(([key, label]) => <label key={key}>{label} weight (%)<input required type="number" min="0" max="100" step="0.01" value={ranking[key]} onChange={e => setRanking({ ...ranking, [key]: e.target.value })} /></label>)}
       <p>Total: {weights.reduce((sum, [key]) => sum + Number(ranking[key]), 0).toFixed(2)}%</p><label>Reason<input required minLength={5} maxLength={1000} value={ranking.reason} onChange={e => setRanking({ ...ranking, reason: e.target.value })} /></label><button disabled={busy}>Save ranking settings</button>
+    </form>}
+    {settingsModal === 'login-security' && loginSecurity && <form className="ho-form" onSubmit={async e => { e.preventDefault(); if (await save(() => api.put('/api/admin/settings', { login_attempt_limit: Number(loginSecurity.attempt_limit), reason: loginSecurity.reason }))) setSettingsModal(null); }}>
+      <h3>Login attempts</h3><p>Users are locked out for {loginSecurity.lockout_minutes} minutes after reaching this number of unsuccessful attempts.</p><label>Maximum unsuccessful attempts<input required type="number" min="1" max="20" step="1" value={loginSecurity.attempt_limit} onChange={e => setLoginSecurity({ ...loginSecurity, attempt_limit: e.target.value })} /></label><label>Reason<input required minLength={5} maxLength={1000} value={loginSecurity.reason} onChange={e => setLoginSecurity({ ...loginSecurity, reason: e.target.value })} /></label><button disabled={busy}>Save login security</button>
     </form>}
     {settingsModal === 'payments' && <dl><dt>Mode</dt><dd>Xendit test mode</dd><dt>Checkout</dt><dd>{data.payments.configured ? 'Configured' : 'Configuration required'}</dd><dt>Webhook signature verification</dt><dd>{data.payments.webhook_configured ? 'Configured' : 'Configuration required'}</dd></dl>}
     </PortalModal>}</>}

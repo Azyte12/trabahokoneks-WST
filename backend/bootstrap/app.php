@@ -2,6 +2,7 @@
 
 use App\Exceptions\ApiExceptionRenderer;
 use App\Http\Middleware\AuthenticateVersionedApi;
+use App\Http\Middleware\EnforceLoginAttemptLimit;
 use App\Http\Middleware\EnsureAccountActive;
 use App\Http\Middleware\EnsureUserHasRole;
 use Illuminate\Foundation\Application;
@@ -34,6 +35,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureUserHasRole::class,
             'active' => EnsureAccountActive::class,
             'auth.v1' => AuthenticateVersionedApi::class,
+            'login.attempts' => EnforceLoginAttemptLimit::class,
         ]);
 
         // Prevent unauthenticated requests from

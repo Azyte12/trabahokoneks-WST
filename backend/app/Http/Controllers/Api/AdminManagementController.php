@@ -127,8 +127,10 @@ class AdminManagementController extends Controller
     {
         $this->admin($request);
         $ranking = DB::table('ranking_settings')->where('is_active', true)->orderByDesc('ranking_setting_id')->first();
+        $loginSecurity = DB::table('login_security_settings')->first();
 
         return response()->json(['ranking' => $ranking ?? ['rating_weight' => 40, 'distance_weight' => 30, 'completed_jobs_weight' => 20, 'experience_weight' => 10],
+            'login_security' => ['attempt_limit' => (int) ($loginSecurity->login_attempt_limit ?? 5), 'lockout_minutes' => 15],
             'payments' => ['provider' => 'Xendit', 'mode' => 'test', 'configured' => app(XenditClient::class)->configured(),
                 'webhook_configured' => filled(config('xendit.webhook_token'))]]);
     }
@@ -136,19 +138,41 @@ class AdminManagementController extends Controller
     public function updateSettings(Request $request): JsonResponse
     {
         $this->admin($request);
-        $data = $request->validate(['rating_weight' => ['required', 'numeric', 'between:0,100'], 'distance_weight' => ['required', 'numeric', 'between:0,100'],
-            'completed_jobs_weight' => ['required', 'numeric', 'between:0,100'], 'experience_weight' => ['required', 'numeric', 'between:0,100'], 'reason' => ['required', 'string', 'min:5', 'max:1000']]);
+        $data = $request->validate(['rating_weight' => ['nullable', 'numeric', 'between:0,100'], 'distance_weight' => ['nullable', 'numeric', 'between:0,100'],
+            'completed_jobs_weight' => ['nullable', 'numeric', 'between:0,100'], 'experience_weight' => ['nullable', 'numeric', 'between:0,100'],
+            'login_attempt_limit' => ['nullable', 'integer', 'between:1,20'], 'reason' => ['required', 'string', 'min:5', 'max:1000']]);
         $reason = $data['reason'];
         unset($data['reason']);
-        if (abs(array_sum($data) - 100) > 0.001) {
+        $rankingKeys = ['rating_weight', 'distance_weight', 'completed_jobs_weight', 'experience_weight'];
+        $rankingData = array_filter(array_intersect_key($data, array_flip($rankingKeys)), static fn (mixed $value): bool => $value !== null);
+        $hasRankingUpdate = $rankingData !== [];
+        $hasLoginSecurityUpdate = array_key_exists('login_attempt_limit', $data) && $data['login_attempt_limit'] !== null;
+
+        if (($hasRankingUpdate && count($rankingData) !== count($rankingKeys)) || (! $hasRankingUpdate && ! $hasLoginSecurityUpdate)) {
+            throw ValidationException::withMessages(['settings' => 'Provide all ranking weights or a login attempt limit.']);
+        }
+        if ($hasRankingUpdate && abs(array_sum($rankingData) - 100) > 0.001) {
             throw ValidationException::withMessages(['rating_weight' => 'Ranking weights must total 100%.']);
         }
-        DB::transaction(function () use ($request, $data, $reason): void {
-            DB::table('ranking_settings')->where('is_active', true)->update(['is_active' => false, 'updated_at' => now()]);
-            $id = DB::table('ranking_settings')->insertGetId($data + ['is_active' => true, 'updated_by' => $request->user()->user_id, 'created_at' => now(), 'updated_at' => now()], 'ranking_setting_id');
-            $this->audit($request, 'ranking_settings', 'ranking_setting', $id, json_encode($data).'; '.$reason);
+        DB::transaction(function () use ($request, $data, $rankingData, $hasRankingUpdate, $hasLoginSecurityUpdate, $reason): void {
+            if ($hasRankingUpdate) {
+                DB::table('ranking_settings')->where('is_active', true)->update(['is_active' => false, 'updated_at' => now()]);
+                $id = DB::table('ranking_settings')->insertGetId($rankingData + ['is_active' => true, 'updated_by' => $request->user()->user_id, 'created_at' => now(), 'updated_at' => now()], 'ranking_setting_id');
+                $this->audit($request, 'ranking_settings', 'ranking_setting', $id, json_encode($rankingData).'; '.$reason);
+            }
+            if ($hasLoginSecurityUpdate) {
+                $settings = DB::table('login_security_settings')->lockForUpdate()->first();
+                $securityData = ['login_attempt_limit' => $data['login_attempt_limit'], 'updated_by' => $request->user()->user_id, 'updated_at' => now()];
+                $id = $settings
+                    ? $settings->login_security_setting_id
+                    : DB::table('login_security_settings')->insertGetId($securityData + ['created_at' => now()], 'login_security_setting_id');
+                if ($settings) {
+                    DB::table('login_security_settings')->where('login_security_setting_id', $id)->update($securityData);
+                }
+                $this->audit($request, 'login_security_settings', 'login_security_setting', $id, 'Login attempt limit: '.$data['login_attempt_limit'].'; '.$reason);
+            }
         });
 
-        return response()->json(['message' => 'Ranking settings saved.']);
+        return response()->json(['message' => $hasLoginSecurityUpdate && ! $hasRankingUpdate ? 'Login security settings saved.' : 'System settings saved.']);
     }
 }

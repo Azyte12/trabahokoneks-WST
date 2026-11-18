@@ -53,7 +53,8 @@ class AuthController extends APIController
      * Sign in and receive a JWT
      *
      * Only active accounts can sign in. The access token includes role-based signed abilities;
-     * expires_in is its lifetime in seconds. Limited to 5 requests per minute.
+     * expires_in is its lifetime in seconds. The Administrator configures the
+     * maximum unsuccessful login attempts before a 15-minute lockout.
      *
      * @unauthenticated
      *
