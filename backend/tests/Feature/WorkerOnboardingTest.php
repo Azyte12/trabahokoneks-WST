@@ -111,4 +111,57 @@ class WorkerOnboardingTest extends TestCase
         $this->actingAs($worker)->patchJson('/api/account/profile', ['full_name' => 'Changed identity', 'contact_number' => '09123456789'])->assertOk();
         $this->assertDatabaseHas('worker_profiles', ['user_id' => $worker->user_id, 'verification_status' => 'Pending', 'is_available' => false]);
     }
+
+    public function test_unverified_worker_has_null_ranking_until_admin_verifies_background_check_and_custom_other_skills(): void
+    {
+        $worker = User::factory()->create(['role' => 'worker', 'full_name' => 'Custom Skill Worker']);
+        $admin = User::factory()->create(['role' => 'admin']);
+        $client = User::factory()->create();
+        $client->clientProfile()->create();
+
+        $this->actingAs($worker)->putJson('/api/worker/onboarding', [
+            'bio' => 'Specialist in solar and CCTV installation',
+            'base_rate' => 650,
+            'operating_radius_km' => 15,
+            'years_experience' => 3,
+            'latitude' => 12.75,
+            'longitude' => 121.49,
+            'skills' => [],
+            'other_skills' => ['Solar Panel Installation', 'CCTV Setup'],
+        ])->assertOk();
+
+        $profile = $worker->workerProfile()->firstOrFail();
+        $this->assertDatabaseHas('skill_categories', ['category_name' => 'Solar Panel Installation', 'is_active' => 1]);
+        $this->assertDatabaseHas('skill_categories', ['category_name' => 'CCTV Setup', 'is_active' => 1]);
+
+        $this->postJson('/api/worker/documents', [
+            'document_type' => 'Government ID',
+            'file' => UploadedFile::fake()->create('id.pdf', 50, 'application/pdf'),
+        ])->assertCreated();
+        $this->postJson('/api/worker/documents', [
+            'document_type' => 'Background clearance',
+            'file' => UploadedFile::fake()->create('clearance.pdf', 50, 'application/pdf'),
+        ])->assertCreated();
+
+        // Before Admin verification, ranking_score and background_check_score must be null.
+        $unverifiedListing = $this->actingAs($client)->getJson('/api/workers')->assertOk()->json('data.0');
+        $this->assertNull($unverifiedListing['ranking_score']);
+        $this->assertNull($unverifiedListing['background_check_score']);
+
+        // Admin approves documents and verifies worker.
+        $url = '/api/admin/verifications/'.$profile->worker_id;
+        $version = $this->actingAs($admin)->getJson($url)->assertOk()->json('review_version');
+        $this->postJson($url.'/review', [
+            'verification_status' => 'Verified',
+            'reason' => 'Approved identity, background clearance, and custom skills.',
+            'review_version' => $version,
+        ])->assertOk();
+
+        // After Admin verification, worker receives their automatic background-check starting rank.
+        $verifiedListing = $this->actingAs($client)->getJson('/api/workers')->assertOk()->json('data.0');
+        $this->assertNotNull($verifiedListing['ranking_score']);
+        $this->assertGreaterThanOrEqual(70, $verifiedListing['ranking_score']);
+        $this->assertSame(86, (int) $verifiedListing['background_check_score']);
+        $this->assertTrue($verifiedListing['starting_rank_applied']);
+    }
 }

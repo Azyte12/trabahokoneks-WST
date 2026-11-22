@@ -24,12 +24,12 @@ class WorkerController extends Controller
         $originLng = $location ? (float) $location->longitude : 121.49;
         $originLabel = $location ? 'Saved service location' : 'Bongabong reference point';
 
-        $weights = DB::table('ranking_settings')->where('is_active', 1)->latest('ranking_setting_id')->first();
-        $ratingWeight = (float) ($weights->rating_weight ?? 40);
-        $distanceWeight = (float) ($weights->distance_weight ?? 30);
-        $jobsWeight = (float) ($weights->completed_jobs_weight ?? 20);
-        $experienceWeight = (float) ($weights->experience_weight ?? 10);
-        $weightTotal = max(1, $ratingWeight + $distanceWeight + $jobsWeight + $experienceWeight);
+        // Automatic ranking weights (Admin manual ranking configuration removed).
+        $ratingWeight = 40.0;
+        $distanceWeight = 30.0;
+        $jobsWeight = 20.0;
+        $experienceWeight = 10.0;
+        $weightTotal = 100.0;
 
         // Aggregate to avoid counting reviews or jobs multiple times after joining skills.
         $workers = DB::table('worker_profiles as wp')
@@ -61,7 +61,13 @@ class WorkerController extends Controller
             ->select('ws.worker_id', 'sc.category_id', 'sc.category_name', 'ws.years_experience')
             ->get()->groupBy('worker_id');
 
-        $data = $workers->map(function ($w) use ($request, $skills, $originLat, $originLng,
+        $approvedDocuments = DB::table('worker_documents')
+            ->whereIn('worker_id', $ids)
+            ->where('review_status', 'Approved')
+            ->select('worker_id', 'document_type')
+            ->get()->groupBy('worker_id');
+
+        $data = $workers->map(function ($w) use ($request, $skills, $approvedDocuments, $originLat, $originLng,
             $ratingWeight, $distanceWeight, $jobsWeight, $experienceWeight, $weightTotal) {
             $w->skills = $skills->get($w->worker_id, collect())->values();
             $w->avatar_url = $w->profile_photo_path ? route($request->routeIs('api.mobile.v1.*') ? 'api.mobile.v1.profile-photos.show' : 'profile-photos.show', ['user' => $w->user_id, 'v' => substr(hash('sha256', $w->profile_photo_path), 0, 16)]) : null;
@@ -83,12 +89,41 @@ class WorkerController extends Controller
                 $w->distance_km = round(6371 * 2 * asin(min(1, sqrt($a))), 2);
             }
 
-            // Scores normalized to 0-100 per factor. Missing data contributes zero.
-            // 5/5 rating = 100, 0km distance = 100, 20 jobs = 100, 10 years = 100.
-            $ratingScore = $w->rating_avg === null ? 0 : $w->rating_avg / 5 * 100;
+            // Workers must be verified and approved by an Admin before any ranking is calculated.
+            if ($w->verification_status !== 'Verified') {
+                $w->background_check_score = null;
+                $w->starting_rank_applied = false;
+                $w->ranking_score = null;
+
+                return $w;
+            }
+
+            // Background check score (65–100) gives newly verified workers a fair starting rank.
+            $docTypes = $approvedDocuments->get($w->worker_id, collect())->pluck('document_type')->all();
+            $bgScore = 65.0;
+            if (in_array('Background clearance', $docTypes, true)) {
+                $bgScore += 15.0;
+            }
+            if (in_array('Training certificate', $docTypes, true)) {
+                $bgScore += 10.0;
+            }
+            if (in_array('Other supporting document', $docTypes, true)) {
+                $bgScore += 5.0;
+            }
+            $bgScore += min(10.0, $w->years_experience * 2.0);
+            $w->background_check_score = round(min(100.0, $bgScore), 1);
+            $w->starting_rank_applied = $w->rating_count === 0;
+
+            // Blended rating score: new workers start with their background check score;
+            // as client reviews arrive, actual ratings blend with and overtake the initial background score.
+            $rawRatingScore = $w->rating_avg === null ? null : ($w->rating_avg / 5) * 100;
+            $ratingScore = $rawRatingScore === null
+                ? $w->background_check_score
+                : (($w->background_check_score * 2) + ($rawRatingScore * $w->rating_count)) / (2 + $w->rating_count);
+
             $distanceScore = $w->distance_km === null ? 0 : max(0, (1 - $w->distance_km / 30) * 100);
-            $jobsScore = min(100, $w->completed_jobs / 20 * 100);
-            $experienceScore = min(100, $w->years_experience / 10 * 100);
+            $jobsScore = min(100, ($w->background_check_score * 0.5) + ($w->completed_jobs / 20 * 100));
+            $experienceScore = min(100, max($w->background_check_score * 0.5, $w->years_experience / 10 * 100));
             $w->ranking_score = round(($ratingScore * $ratingWeight
                 + $distanceScore * $distanceWeight
                 + $jobsScore * $jobsWeight
@@ -96,7 +131,8 @@ class WorkerController extends Controller
 
             return $w;
         })->sort(function ($a, $b) {
-            return ($b->ranking_score <=> $a->ranking_score)
+            return (($b->ranking_score !== null) <=> ($a->ranking_score !== null))
+                ?: ($b->ranking_score <=> $a->ranking_score)
                 ?: strcmp($a->full_name, $b->full_name);
         })->values();
 
@@ -104,9 +140,9 @@ class WorkerController extends Controller
             'data' => $data,
             'total' => $data->count(),
             'origin' => ['latitude' => $originLat, 'longitude' => $originLng, 'label' => $originLabel],
-            'ranking' => ['rating_weight' => $ratingWeight, 'distance_weight' => $distanceWeight,
+            'ranking' => ['mode' => 'automatic', 'rating_weight' => $ratingWeight, 'distance_weight' => $distanceWeight,
                 'completed_jobs_weight' => $jobsWeight, 'experience_weight' => $experienceWeight,
-                'notes' => 'Unrated, missing-location, or missing-history factors score zero. Distance score reaches zero at 30 km.'],
+                'notes' => 'Ranking is automatic after Admin verification. Newly verified workers receive a background-check starting rank until client reviews accumulate.'],
         ]);
     }
 }

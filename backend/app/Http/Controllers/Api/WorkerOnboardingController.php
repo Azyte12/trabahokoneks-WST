@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Notification;
+use App\Models\SkillCategory;
 use App\Models\WorkerProfile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class WorkerOnboardingController extends Controller
@@ -49,6 +51,10 @@ class WorkerOnboardingController extends Controller
     public function update(Request $request): JsonResponse
     {
         $worker = $this->worker($request);
+        if (is_string($request->input('other_skills'))) {
+            $parsed = array_values(array_filter(array_map('trim', explode(',', $request->input('other_skills'))), fn (string $s): bool => $s !== ''));
+            $request->merge(['other_skills' => $parsed]);
+        }
         $data = $request->validate([
             'bio' => ['required', 'string', 'max:2000'],
             'base_rate' => ['required', 'numeric', 'min:1', 'max:1000000'],
@@ -56,17 +62,48 @@ class WorkerOnboardingController extends Controller
             'years_experience' => ['required', 'integer', 'between:0,80'],
             'latitude' => ['required', 'numeric', 'between:-90,90'],
             'longitude' => ['required', 'numeric', 'between:-180,180'],
-            'skills' => ['required', 'array', 'min:1', 'max:30'],
+            'skills' => ['required_without:other_skills', 'array', 'max:30'],
             'skills.*' => ['required', 'integer', 'distinct', Rule::exists('skill_categories', 'category_id')->where('is_active', true)],
+            'other_skills' => ['nullable', 'array', 'max:10'],
+            'other_skills.*' => ['required', 'string', 'max:100'],
             'expected_revision' => ['sometimes', 'required', 'string', 'regex:/^[a-f0-9]{64}$/'],
         ]);
-        DB::transaction(function () use ($worker, $data): void {
+        $selectedSkills = $data['skills'] ?? [];
+        $otherSkills = array_values(array_filter(array_map(
+            fn (string $name): string => preg_replace('/\s+/', ' ', trim($name)) ?? '',
+            $data['other_skills'] ?? []
+        ), fn (string $name): bool => $name !== ''));
+
+        if ($selectedSkills === [] && $otherSkills === []) {
+            throw ValidationException::withMessages([
+                'skills' => ['Select at least one service category or specify another job.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($worker, $data, $selectedSkills, $otherSkills): void {
             $worker = WorkerProfile::whereKey($worker->worker_id)->lockForUpdate()->firstOrFail();
             if (isset($data['expected_revision'])) {
                 abort_unless(hash_equals($this->revision($worker), $data['expected_revision']), 409, 'Your profile changed while you were editing. Reload it and review the latest details before saving.');
             }
-            $skills = $data['skills'];
-            unset($data['skills'], $data['expected_revision']);
+            $skills = $selectedSkills;
+            foreach ($otherSkills as $customName) {
+                $existingCategory = SkillCategory::whereRaw('LOWER(category_name) = ?', [mb_strtolower($customName)])->first();
+                if ($existingCategory) {
+                    if (! $existingCategory->is_active) {
+                        $existingCategory->update(['is_active' => true]);
+                    }
+                    $skills[] = (int) $existingCategory->category_id;
+                } else {
+                    $created = SkillCategory::create([
+                        'category_name' => $customName,
+                        'description' => 'Worker-specified custom service',
+                        'is_active' => true,
+                    ]);
+                    $skills[] = (int) $created->category_id;
+                }
+            }
+            $skills = array_values(array_unique(array_map('intval', $skills)));
+            unset($data['skills'], $data['other_skills'], $data['expected_revision']);
             $worker->fill($data);
             $existing = $worker->workerSkills()->pluck('category_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
             $submitted = collect($skills)->map(fn ($id) => (int) $id)->sort()->values()->all();
@@ -85,7 +122,7 @@ class WorkerOnboardingController extends Controller
     {
         $worker = $this->worker($request);
         $data = $request->validate([
-            'document_type' => ['required', Rule::in(['Government ID', 'Training certificate', 'Other supporting document'])],
+            'document_type' => ['required', Rule::in(['Government ID', 'Background clearance', 'Training certificate', 'Other supporting document'])],
             'file' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:5120'],
             'client_upload_id' => ['sometimes', 'required', 'uuid'],
         ]);

@@ -28,3 +28,17 @@ test.each(['worker','admin'])('%s portal does not offer the landing page install
   expect(screen.getByText('Dashboard ready')).toBeInTheDocument();
   expect(screen.queryByRole('button',{name:'Install Hanaply'})).not.toBeInTheDocument();
 });
+
+test('worker portal uses a compact 4-item mobile navbar and categorized menu drawer',()=>{
+  const { container } = render(<PortalDashboard role="worker" />);
+  const mobileNav = screen.getByRole('navigation', { name: 'worker navigation' });
+  expect(mobileNav.querySelectorAll('button')).toHaveLength(4);
+  expect(screen.getByText('WORK & SCHEDULE')).toBeInTheDocument();
+  expect(screen.getByText('SERVICES & EARNINGS')).toBeInTheDocument();
+  expect(screen.getByText('COMMUNICATION & ACCOUNT')).toBeInTheDocument();
+  const moreBtn = screen.getByRole('button', { name: 'More navigation options' });
+  expect(moreBtn).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(moreBtn);
+  expect(moreBtn).toHaveAttribute('aria-expanded', 'true');
+  expect(container.querySelector('.hp-side')).toHaveClass('hp-side-open');
+});

@@ -38,3 +38,17 @@ test('verified worker can enable bookings and sees API errors', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Accept bookings' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Verification changed.');
 });
+
+test('worker can specify custom other jobs when editing service profile', async () => {
+  api.put.mockResolvedValue({ data: { message: 'Service profile saved.' } });
+  render(<WorkerOnboardingPanel />);
+  await screen.findByText('Verification: Pending');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit service profile' }));
+  fireEvent.click(screen.getByLabelText('Other (specify job or service)'));
+  fireEvent.change(screen.getByLabelText('Other jobs or services'), { target: { value: 'Solar Panel Cleaning, CCTV Repair' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save service profile' }));
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/worker/onboarding', expect.objectContaining({
+    skills: [1],
+    other_skills: ['Solar Panel Cleaning', 'CCTV Repair'],
+  })));
+});

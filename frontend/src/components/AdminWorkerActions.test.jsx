@@ -100,14 +100,16 @@ test('Account profile saves only account fields instead of blank Worker rate fie
   await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/api/account/profile',{full_name:'Test Client',contact_number:'09123456789'}));
 });
 
-test('a cancelled initial ranking load cannot clear an Admin’s edits', async () => {
+test('a cancelled initial settings load cannot clear an Admin’s edits and manual ranking settings are hidden', async () => {
   let resolveStale;
-  const settings={ranking:{rating_weight:40,distance_weight:30,completed_jobs_weight:20,experience_weight:10},payments:{configured:false,webhook_configured:false}};
+  const settings={login_security:{attempt_limit:5,lockout_minutes:15},payments:{configured:false,webhook_configured:false}};
   api.get.mockImplementationOnce(()=>new Promise(resolve=>{resolveStale=resolve;})).mockResolvedValue({data:settings});
   render(<StrictMode><AdminManagementPanel section="System settings" /></StrictMode>);
-  await screen.findByText('Worker ranking');
-  await waitFor(()=>expect(screen.getByRole('button',{name:'Edit ranking'})).toBeEnabled());
-  fireEvent.click(screen.getByRole('button',{name:'Edit ranking'}));
+  await screen.findByText('Login security');
+  expect(screen.queryByText('Worker ranking')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Edit ranking'})).not.toBeInTheDocument();
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Edit login attempts'})).toBeEnabled());
+  fireEvent.click(screen.getByRole('button',{name:'Edit login attempts'}));
   fireEvent.change(screen.getByLabelText('Reason'),{target:{value:'Keep this reason'}});
   resolveStale({data:settings});
   await waitFor(()=>expect(screen.getByLabelText('Reason')).toHaveValue('Keep this reason'));

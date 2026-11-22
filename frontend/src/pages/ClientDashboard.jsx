@@ -81,8 +81,30 @@ export default function ClientDashboard() {
         ? Number(a.base_rate ?? Infinity) - Number(b.base_rate ?? Infinity)
         : sort === "name"
           ? a.full_name.localeCompare(b.full_name)
-          : Number(b.ranking_score ?? 0) - Number(a.ranking_score ?? 0));
+          : ((b.ranking_score != null) - (a.ranking_score != null)) || (Number(b.ranking_score ?? 0) - Number(a.ranking_score ?? 0)));
   }, [rawWorkers, search, category, sort, saved, onlySaved]);
+
+  // Recommend the best verified, available worker for the client's selected job/search.
+  const recommendedWorker = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const candidates = workers.filter(w =>
+      w.verification_status === 'Verified'
+      && Boolean(Number(w.is_available))
+      && (w.skills || []).length > 0
+      && Number(w.base_rate) > 0
+    );
+    if (!candidates.length) return null;
+    const scoreForJob = (w) => {
+      let score = Number(w.ranking_score ?? 0);
+      const skillNames = (w.skills || []).map(s => (s.category_name || '').toLowerCase());
+      if (category !== "All trades" && skillNames.includes(category.toLowerCase())) score += 10;
+      if (query && skillNames.some(s => s.includes(query))) score += 8;
+      if (w.distance_km != null && w.operating_radius_km != null && Number(w.distance_km) <= Number(w.operating_radius_km)) score += 5;
+      return score;
+    };
+    return [...candidates].sort((a, b) => scoreForJob(b) - scoreForJob(a) || Number(a.base_rate ?? Infinity) - Number(b.base_rate ?? Infinity))[0];
+  }, [workers, category, search]);
+  const recommendationTarget = category !== "All trades" ? category : search.trim() ? `"${search.trim()}"` : "your job";
 
   // Pagination changes cards only; the map continues displaying ALL filtered workers.
   const pages = Math.max(1, Math.ceil(workers.length / PAGE_SIZE));
@@ -154,18 +176,41 @@ export default function ClientDashboard() {
             </div>
           </section>
           <section className="hc-results" aria-label="Worker results"><div className="hc-results-head"><div><strong>{workers.length} matching workers</strong></div><select aria-label="Sort workers" value={sort} onChange={e=>setSort(e.target.value)}><option value="nearest">Highest ranked</option><option value="price">Lowest base rate</option><option value="name">Name A–Z</option></select></div>
+            {!loadingWorkers && !workerError && recommendedWorker && (
+              <aside className="hc-recommend-card" aria-label="Recommended worker">
+                <div className="hc-recommend-badge">★ Recommended best match for {recommendationTarget}</div>
+                <div className="hc-recommend-body">
+                  <div>
+                    <strong>{recommendedWorker.full_name}</strong>
+                    <p>{(recommendedWorker.skills || []).map(s => s.category_name).join(" · ")}</p>
+                    <small>
+                      Rank {recommendedWorker.ranking_score}/100
+                      {recommendedWorker.starting_rank_applied ? " (Verified background check)" : recommendedWorker.rating_avg != null ? ` · ★ ${Number(recommendedWorker.rating_avg).toFixed(1)}` : ""}
+                      {recommendedWorker.distance_km != null ? ` · ${recommendedWorker.distance_km} km away` : ""}
+                      {recommendedWorker.base_rate != null ? ` · ₱${Number(recommendedWorker.base_rate).toFixed(2)} base rate` : ""}
+                    </small>
+                  </div>
+                  <div className="hc-recommend-actions">
+                    <button type="button" className="hc-outline" onClick={() => setProfileWorker(recommendedWorker)}>View profile</button>
+                    <button type="button" className="hc-book" onClick={() => setBookingWorker(recommendedWorker)}>Book recommended</button>
+                  </div>
+                </div>
+              </aside>
+            )}
             <div className="hc-worker-list">
               {!loadingWorkers && !workerError && pagedWorkers.map(w => {
                 const name = w.full_name || "Unnamed worker";
                 const skills = (w.skills || []).map(item => item.category_name);
                 const isSaved = saved.includes(w.worker_id);
                 const available = Boolean(Number(w.is_available));
+                const isRecommended = recommendedWorker && recommendedWorker.worker_id === w.worker_id;
+                const isVerified = w.verification_status === 'Verified';
                 return (
-                  <article key={w.worker_id} className="hc-worker-card">
+                  <article key={w.worker_id} className={`hc-worker-card ${isRecommended ? "hc-worker-recommended" : ""}`}>
                     <div className="hc-worker-heading">
                       <button className="hc-worker-profile-link" aria-label={`View ${name}'s profile`} onClick={() => setProfileWorker(w)}><ProfileAvatar user={w} /></button>
                       <div>
-                        <h2><button className="hc-worker-name" onClick={() => setProfileWorker(w)}>{name}</button></h2>
+                        <h2><button className="hc-worker-name" onClick={() => setProfileWorker(w)}>{name}</button>{isRecommended && <span className="hc-best-pill">★ Best Match</span>}</h2>
                         <p>{skills.length ? skills.join(" · ") : "No skills listed"}</p>
                       </div>
                       <button className={`hc-heart ${isSaved ? "hc-heart-on" : ""}`}
@@ -174,10 +219,10 @@ export default function ClientDashboard() {
                         aria-pressed={isSaved}>{isSaved ? "♥" : "♡"}</button>
                     </div>
                     <div className="hc-worker-stats">
-                      <span>{w.years_experience ?? "—"} yrs · {w.rating_avg == null ? "Not yet rated" : `★ ${Number(w.rating_avg).toFixed(1)} (${w.rating_count})`}</span>
+                      <span>{w.years_experience ?? "—"} yrs · {w.rating_avg == null ? (isVerified ? "Background check verified" : "Not yet rated") : `★ ${Number(w.rating_avg).toFixed(1)} (${w.rating_count})`}</span>
                       <strong>{w.base_rate == null ? "Rate not set" : `₱${Number(w.base_rate).toFixed(2)} base rate`}</strong>
                     </div>
-                    <p style={{fontSize:12,margin:"8px 0"}}><strong>Ranking score: {w.ranking_score ?? "—"}/100</strong> · {w.completed_jobs ?? 0} completed jobs · {w.distance_km == null ? "Distance unavailable" : `${w.distance_km} km from reference`}</p>
+                    <p style={{fontSize:12,margin:"8px 0"}}><strong>{!isVerified || w.ranking_score == null ? "Ranking score: Awaiting Admin verification" : `Ranking score: ${w.ranking_score}/100`}</strong>{isVerified && w.starting_rank_applied ? " (Starting rank)" : ""} · {w.completed_jobs ?? 0} completed jobs · {w.distance_km == null ? "Distance unavailable" : `${w.distance_km} km from reference`}</p>
                     <div className="hc-worker-availability">
                       <div><span>{available ? "● Available" : "○ Unavailable"}</span>
                         <small>Profile verification: {w.verification_status === 'Pending' ? 'Awaiting Admin review' : w.verification_status || "Unknown"}</small></div>

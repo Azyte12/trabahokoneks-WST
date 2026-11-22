@@ -10,6 +10,7 @@ export default function WorkerOnboardingPanel() {
   const [data, setData] = useState(null), [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [file, setFile] = useState(null), [documentType, setDocumentType] = useState('Government ID');
+  const [otherChecked, setOtherChecked] = useState(false), [otherSkillsText, setOtherSkillsText] = useState('');
   const [pickingLocation,setPickingLocation]=useState(false);
   const [modal,setModal]=useState(null);
   const {confirm,confirmation}=useConfirmation();
@@ -19,6 +20,8 @@ export default function WorkerOnboardingPanel() {
     setData(data);
     setForm({ bio: data.worker.bio || '', base_rate: data.worker.base_rate ?? '', operating_radius_km: data.worker.operating_radius_km ?? 10,
       years_experience: data.worker.years_experience ?? '', latitude: data.worker.latitude ?? '', longitude: data.worker.longitude ?? '', skills: data.skills.map(Number) });
+    setOtherChecked(false);
+    setOtherSkillsText('');
   }, []);
   useEffect(() => { const controller=new AbortController(); load(controller.signal).catch(e => {if(!controller.signal.aborted)setError(message(e));});return()=>controller.abort(); }, [load]);
   async function act(action) {
@@ -34,7 +37,11 @@ export default function WorkerOnboardingPanel() {
   async function saveProfile(event) {
     event.preventDefault();
     if(data.worker.verification_status==='Verified'&&!await confirm({title:'Submit profile changes for review?',message:'Changing your service profile requires Admin review again and pauses new bookings until you are verified.',label:'Save and submit for review'}))return;
-    act(()=>api.put('/api/worker/onboarding',form));
+    const customSkills = otherChecked
+      ? otherSkillsText.split(',').map(s => s.trim()).filter(Boolean)
+      : [];
+    const payload = customSkills.length > 0 ? { ...form, other_skills: customSkills } : form;
+    act(()=>api.put('/api/worker/onboarding',payload));
   }
   async function download(id) {
     try {
@@ -50,7 +57,7 @@ export default function WorkerOnboardingPanel() {
     {data && <>
       <div className="ho-profile-status"><strong>Verification: {data.worker.verification_status}</strong>
         <p>Service profile: {data.is_complete ? 'Complete' : 'Incomplete'} · Identity: {data.has_approved_identity ? 'Approved' : 'Awaiting approved Government ID'}</p>
-        <p>Complete your services, upload identification, then wait for Admin verification. Changed service details or new documents require another review.</p>
+        <p>Complete your services, upload identification and background check credentials, then wait for Admin verification to receive your automatic starting rank.</p>
       </div>
       <div className="ho-table-wrap"><table className="ho-data-table ho-settings-table"><caption className="ho-sr-only">Worker profile and services settings</caption><thead><tr><th scope="col">Setting</th><th scope="col">Details</th><th scope="col" className="ho-cell-actions">Action</th></tr></thead><tbody>
         <tr><th scope="row">Service profile</th><td>{data.worker.bio || 'Tell clients about your work.'}<small>Base rate: ₱{Number(data.worker.base_rate||0).toLocaleString('en-PH')} · {data.worker.years_experience||0} years of experience</small></td><td className="ho-cell-actions"><button className="ho-button-secondary" onClick={()=>{setError('');setModal('profile');}}>Edit service profile</button></td></tr>
@@ -70,15 +77,22 @@ export default function WorkerOnboardingPanel() {
         <section className="ho-location-summary"><div><h3>Service location</h3><p>{locationPoint(form)?'A location is selected. Save your service profile to keep it.':'Choose where you offer your services.'}</p></div><button type="button" className="ho-button-secondary" disabled={busy} onClick={()=>setPickingLocation(true)}>{locationPoint(form)?'Change location on map':'Choose location on map'}</button></section>
         <fieldset><legend>Services offered</legend>{data.categories.map(category => <label key={category.category_id}>
           <input type="checkbox" checked={form.skills.includes(Number(category.category_id))} onChange={e => setForm({ ...form, skills: e.target.checked ? [...form.skills, Number(category.category_id)] : form.skills.filter(id => id !== Number(category.category_id)) })} />{category.category_name}
-        </label>)}</fieldset>
-        <button disabled={busy || !form.skills.length || !locationPoint(form)}>Save service profile</button>
+        </label>)}
+        <label>
+          <input type="checkbox" checked={otherChecked} onChange={e => { setOtherChecked(e.target.checked); if (!e.target.checked) setOtherSkillsText(''); }} />Other (specify job or service)
+        </label>
+        </fieldset>
+        {otherChecked && (
+          <label>Other jobs or services<input type="text" maxLength={250} placeholder="e.g. Solar Panel Cleaning, CCTV Installation" value={otherSkillsText} onChange={e => setOtherSkillsText(e.target.value)} /></label>
+        )}
+        <button disabled={busy || (!form.skills.length && (!otherChecked || !otherSkillsText.trim())) || !locationPoint(form)}>Save service profile</button>
       </form>
       </PortalModal>}
       {modal==='documents'&&<PortalModal title="Verification documents" busy={busy} onClose={()=>{setFile(null);setModal(null);}} wide>
       {error&&<p className="ho-error" role="alert">{error}</p>}
       <form className="ho-form" onSubmit={async e => { e.preventDefault(); if(data.worker.verification_status==='Verified'&&!await confirm({title:'Upload a new document?',message:'Your profile will need Admin review again before accepting new bookings.',label:'Upload for review'}))return; const payload = new FormData(); payload.append('document_type', documentType); payload.append('file', file); act(() => api.post('/api/worker/documents', payload)); }}>
-        <h3>Private verification documents</h3><p>Government ID is required. Upload JPG, PNG or PDF, up to 5 MB. Only you and Admins can download your documents.</p>
-        <label>Document type<select value={documentType} onChange={e => setDocumentType(e.target.value)}>{['Government ID', 'Training certificate', 'Other supporting document'].map(type => <option key={type}>{type}</option>)}</select></label>
+        <h3>Private verification documents</h3><p>Government ID is required. Upload background clearance or training certificates to boost your starting rank after Admin verification. JPG, PNG or PDF, up to 5 MB.</p>
+        <label>Document type<select value={documentType} onChange={e => setDocumentType(e.target.value)}>{['Government ID', 'Background clearance', 'Training certificate', 'Other supporting document'].map(type => <option key={type}>{type}</option>)}</select></label>
         <label>File<input required type="file" accept=".jpg,.jpeg,.png,.pdf" onChange={e => setFile(e.target.files[0])} /></label>
         <button disabled={busy || !file}>Upload for review</button>
       </form>
