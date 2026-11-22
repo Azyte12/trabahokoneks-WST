@@ -20,8 +20,13 @@ export default function WorkerMap({ workers, origin, onViewProfile }) {
     layer.current = L.layerGroup().addTo(map);
     mapInstance.current = map;
     const resize = setTimeout(() => map.invalidateSize(), 200);
+    const observer = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => map.invalidateSize())
+      : null;
+    observer?.observe(mapElement.current);
     return () => {
       clearTimeout(resize);
+      observer?.disconnect();
       map.remove();
       mapInstance.current = null;
       layer.current = null;
