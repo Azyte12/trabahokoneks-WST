@@ -7,6 +7,7 @@ import AdminManagementPanel from './AdminManagementPanel';
 import WorkerCalendarPanel from './WorkerCalendarPanel';
 import ClientRequestsPanel from './ClientRequestsPanel';
 import AdminPayoutPanel from './AdminPayoutPanel';
+import SubscriptionPlanPanel from './SubscriptionPlanPanel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api/axios';
 import './OperationsPanel.css';
@@ -72,7 +73,7 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
   }, [role,section]);
 
   async function act(method,url,payload) {
-    if(url.endsWith('/status')&&!await confirm({title:`${{Accepted:'Accept this request',Declined:'Decline this request','In Progress':'Start this job',Completed:'Mark this job completed'}[payload.status] || 'Update request'}?`,message:payload.status==='Completed'?'The client will be able to pay and review this completed job. Confirm only after the work is finished.':`The client will be notified that the request is ${payload.status.toLowerCase()}.`,label:'Confirm change',danger:payload.status==='Declined'}))return;
+    if(url.endsWith('/status')&&!await confirm({title:`${{Accepted:'Accept this request',Declined:'Decline this request','In Progress':'Start this job',Completed:'Mark this job completed'}[payload.status] || 'Update request'}?`,message:payload.status==='Completed'?'The client will settle the agreed payment face-to-face (F2F) and can review this completed job. Confirm only after the work is finished.':`The client will be notified that the request is ${payload.status.toLowerCase()}.`,label:'Confirm change',danger:payload.status==='Declined'}))return;
     setBusy(true);setError('');setNotice('');
     try { const {data}=await api({method,url,data:payload});setNotice(data.message || 'Saved successfully');await load();onChanged?.(); }
     catch(e) {setError(errors(e));} finally {setBusy(false);}
@@ -90,6 +91,7 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
   const selectedWorker=workerOptions.find(w=>String(w.worker_id)===String(workerId));
   const skills=selectedWorker?.skills || [];
   if(role==='client'&&section==='My Requests')return <ClientRequestsPanel/>;
+  if(['Subscription plan','Subscriptions'].includes(section))return <SubscriptionPlanPanel role={role}/>;
   if(role==='admin'&&section==='Payouts')return <AdminPayoutPanel/>;
   if (['Messages','Notifications'].includes(section)) return <CommunicationPanel key={section} role={role} section={section}/>;
   if (role === 'admin' && ['Client accounts','Worker accounts','Rates & categories'].includes(section)) return <AdminManagementPanel key={section} section={section}/>;

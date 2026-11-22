@@ -34,7 +34,7 @@ test('worker portal uses a compact 4-item mobile navbar and categorized menu dra
   const mobileNav = screen.getByRole('navigation', { name: 'worker navigation' });
   expect(mobileNav.querySelectorAll('button')).toHaveLength(4);
   expect(screen.getByText('WORK & SCHEDULE')).toBeInTheDocument();
-  expect(screen.getByText('SERVICES & EARNINGS')).toBeInTheDocument();
+  expect(screen.getByText('SERVICES & PLAN')).toBeInTheDocument();
   expect(screen.getByText('COMMUNICATION & ACCOUNT')).toBeInTheDocument();
   const moreBtn = screen.getByRole('button', { name: 'More navigation options' });
   expect(moreBtn).toHaveAttribute('aria-expanded', 'false');

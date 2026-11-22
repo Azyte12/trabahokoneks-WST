@@ -73,3 +73,28 @@ test('recommends the best verified available worker for a selected job category'
   expect(within(screen.getByLabelText('Recommended worker')).getByText(/Recommended best match for Plumbing/)).toBeInTheDocument();
   expect(within(screen.getByLabelText('Recommended worker')).getByText('Ramon Plumber')).toBeInTheDocument();
 });
+
+test('Client subscription plan section displays Free vs Pro comparison and can upgrade', async () => {
+  useParams.mockReturnValue({ section: 'plan' });
+  api.get.mockImplementation(url => Promise.resolve({
+    data: url === '/api/subscription'
+      ? {
+          plan: 'free',
+          plan_label: 'Free Plan',
+          role: 'client',
+          payment_policy: 'All service job payments are settled face-to-face (F2F) directly between the Client and Worker on location.',
+          usage: { jobs_used_this_month: 1, jobs_monthly_limit: 3, saved_workers_used: 2, saved_workers_limit: 5 },
+          pricing: { monthly: 99, annual: 990 },
+          transactions: [],
+        }
+      : { worker_ids: [] },
+  }));
+  api.post.mockResolvedValue({ data: { message: 'Upgraded to Hanaply Pro Plan!', plan: 'pro' } });
+  render(<ClientDashboard />);
+  expect(await screen.findByText(/Current plan: Free Plan/)).toBeInTheDocument();
+  expect(screen.getByText(/settled face-to-face \(F2F\)/i)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Upgrade to Pro Plan' }));
+  const modal = await screen.findByRole('dialog', { name: 'Upgrade to Hanaply Pro' });
+  fireEvent.click(within(modal).getByRole('button', { name: /Pay ₱99\.00 & Activate Pro/ }));
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/subscription/upgrade', { billing_cycle: 'monthly', payment_method: 'GCash' }));
+});

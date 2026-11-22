@@ -7,6 +7,7 @@ use App\Models\Notification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 
 class PortalController extends Controller
@@ -59,9 +60,20 @@ class PortalController extends Controller
         }
         $counts = (clone $jobs)->select('sr.status')->selectRaw('COUNT(*) as total')->groupBy('sr.status')->pluck('total', 'status');
         $paid = (clone $jobs)->join('payments as p', 'p.request_id', '=', 'sr.request_id')->where('p.payment_status', 'Paid')->sum('p.amount');
+        $isPro = SubscriptionController::isPro($user);
+        $monthlyUsed = SubscriptionController::monthlyUsageCount($user);
+        $monthlyLimit = $isPro ? null : SubscriptionController::FREE_MONTHLY_JOB_LIMIT;
+        $hasSubTx = Schema::hasTable('subscription_transactions');
+        $hasSubCol = Schema::hasColumn('users', 'subscription_plan');
 
         return response()->json([
             'name' => $user->full_name, 'counts' => $counts, 'confirmed_payments' => $paid,
+            'subscription_plan' => $isPro ? 'pro' : 'free',
+            'subscription_label' => $isPro ? 'Pro Plan' : 'Free Plan',
+            'monthly_jobs_used' => $monthlyUsed,
+            'monthly_jobs_limit' => $monthlyLimit,
+            'subscription_revenue' => ($user->role === 'admin' && $hasSubTx) ? (float) DB::table('subscription_transactions')->where('status', 'Paid')->sum('amount') : null,
+            'pro_subscribers' => ($user->role === 'admin' && $hasSubCol) ? (int) DB::table('users')->whereIn('role', ['client', 'worker'])->where('subscription_plan', 'pro')->count() : null,
             'unread_notifications' => Notification::where('user_id', $user->user_id)->where('is_read', false)->count(),
             'worker' => $worker ?? null,
             'pending_workers' => $user->role === 'admin' ? DB::table('worker_profiles')->where('verification_status', '!=', 'Verified')->count() : null,
@@ -95,6 +107,11 @@ class PortalController extends Controller
         if ($request->isMethod('delete')) {
             DB::table('saved_workers')->where($key)->delete();
         } else {
+            $alreadySaved = DB::table('saved_workers')->where($key)->exists();
+            if (! $alreadySaved && ! SubscriptionController::isPro($request->user())) {
+                $savedCount = DB::table('saved_workers')->where('user_id', $request->user()->user_id)->count();
+                abort_if($savedCount >= SubscriptionController::FREE_CLIENT_SAVED_LIMIT, 422, 'Free Plan limit reached ('.SubscriptionController::FREE_CLIENT_SAVED_LIMIT.' saved workers). Upgrade to the Pro Plan for unlimited saved workers.');
+            }
             DB::table('saved_workers')->insertOrIgnore($key + ['created_at' => now(), 'updated_at' => now()]);
         }
 

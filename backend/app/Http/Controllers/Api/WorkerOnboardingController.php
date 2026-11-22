@@ -34,6 +34,7 @@ class WorkerOnboardingController extends Controller
     public function show(Request $request): JsonResponse
     {
         $worker = $this->worker($request)->refresh();
+        $isPro = SubscriptionController::isPro($request->user());
 
         return response()->json([
             'worker' => $worker,
@@ -45,6 +46,8 @@ class WorkerOnboardingController extends Controller
                 ->get(['document_id', 'document_type', 'review_status', 'created_at', 'reviewed_at']),
             'is_complete' => $worker->isComplete(),
             'has_approved_identity' => $worker->hasApprovedIdentity(),
+            'subscription_plan' => $isPro ? 'pro' : 'free',
+            'skills_limit' => $isPro ? null : SubscriptionController::FREE_WORKER_SKILL_LIMIT,
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -77,6 +80,14 @@ class WorkerOnboardingController extends Controller
         if ($selectedSkills === [] && $otherSkills === []) {
             throw ValidationException::withMessages([
                 'skills' => ['Select at least one service category or specify another job.'],
+            ]);
+        }
+
+        $isPro = SubscriptionController::isPro($request->user());
+        $totalRequestedSkills = count(array_unique($selectedSkills)) + count(array_unique(array_map('mb_strtolower', $otherSkills)));
+        if (! $isPro && $totalRequestedSkills > SubscriptionController::FREE_WORKER_SKILL_LIMIT) {
+            throw ValidationException::withMessages([
+                'skills' => ['Free Plan allows up to '.SubscriptionController::FREE_WORKER_SKILL_LIMIT.' service categories. Upgrade to the Pro Plan for unlimited service categories.'],
             ]);
         }
 

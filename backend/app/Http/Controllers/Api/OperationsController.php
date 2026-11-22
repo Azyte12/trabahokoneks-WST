@@ -88,6 +88,11 @@ class OperationsController extends Controller
             'service_address' => ['required', 'string', 'max:255'],
             'scheduled_date' => ['required', 'date', 'after:now'],
         ]);
+        if (! SubscriptionController::isPro($request->user()) && SubscriptionController::monthlyUsageCount($request->user()) >= SubscriptionController::FREE_MONTHLY_JOB_LIMIT) {
+            throw ValidationException::withMessages([
+                'subscription_plan' => 'Free Plan limit reached ('.SubscriptionController::FREE_MONTHLY_JOB_LIMIT.' booking requests per month). Upgrade to the Pro Plan for unlimited bookings.',
+            ]);
+        }
         $worker = DB::table('worker_profiles as wp')->join('users as u', 'u.user_id', '=', 'wp.user_id')
             ->where('wp.worker_id', $data['worker_id'])->where('u.role', 'worker')
             ->where('u.account_status', 'active')->where('wp.verification_status', 'Verified')
@@ -192,6 +197,11 @@ class OperationsController extends Controller
                 throw ValidationException::withMessages(['status' => 'Invalid transition from '.$current->status.' to '.$to]);
             }
             if ($ownerColumn === 'worker_id' && $to === 'Accepted') {
+                if (! SubscriptionController::isPro($request->user()) && SubscriptionController::monthlyUsageCount($request->user()) >= SubscriptionController::FREE_MONTHLY_JOB_LIMIT) {
+                    throw ValidationException::withMessages([
+                        'subscription_plan' => 'Free Plan limit reached ('.SubscriptionController::FREE_MONTHLY_JOB_LIMIT.' accepted jobs per month). Upgrade to the Pro Plan to accept unlimited jobs.',
+                    ]);
+                }
                 $worker = DB::table('worker_profiles')->where('worker_id', $current->worker_id)->lockForUpdate()->first();
                 abort_unless($worker && $worker->verification_status === 'Verified', 422, 'Admin verification is required to accept requests.');
                 abort_if(DB::table('service_requests')->where('worker_id', $current->worker_id)->where('request_id', '!=', $id)

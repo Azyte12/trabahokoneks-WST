@@ -17,10 +17,10 @@ const navigationGroups = {
       ['active-jobs', 'Active jobs', '⚒'],
       ['calendar', 'Calendar', '◷'],
     ]],
-    ['SERVICES & EARNINGS', [
+    ['SERVICES & PLAN', [
       ['profile-services', 'Profile & services', '✦'],
-      ['earnings', 'Earnings', '▣'],
-      ['reviews', 'Reviews', '★'],
+      ['plan', 'Subscription plan', '★'],
+      ['reviews', 'Reviews', '♡'],
     ]],
     ['COMMUNICATION & ACCOUNT', [
       ['messages', 'Messages', '◉'],
@@ -38,8 +38,7 @@ const navigationGroups = {
       ['workers', 'Worker accounts', '⚒'],
       ['clients', 'Client accounts', '◉'],
       ['disputes', 'Jobs & disputes', '▤'],
-      ['payments', 'Payments', '▣'],
-      ['payouts', 'Payouts', '⇄'],
+      ['subscriptions', 'Subscriptions', '★'],
       ['rates', 'Rates & categories', '✦'],
     ]],
     ['SYSTEM & LOGS', [

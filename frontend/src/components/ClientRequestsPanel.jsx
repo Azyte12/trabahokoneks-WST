@@ -23,7 +23,7 @@ export default function ClientRequestsPanel(){
   async function act(action,payload){
     if(saving)return;
     if(action==='cancel'&&!await confirm({title:'Cancel this service request?',message:`Request #${selected.request_id} with ${selected.worker_name} will be cancelled. You can send a new request later.`,label:'Yes, cancel request',danger:true}))return;
-    if(action==='quote/accept'&&!await confirm({title:'Accept the worker’s quote?',message:`You are agreeing to ${money(selected.quoted_amount)} for this job. Payment will be available after the job is completed.`,label:'Accept this amount'}))return;
+    if(action==='quote/accept'&&!await confirm({title:'Accept the worker’s quote?',message:`You are agreeing to ${money(selected.quoted_amount)} for this job. Payment is settled face-to-face (F2F) directly with the worker once the job is completed.`,label:'Accept this amount'}))return;
     setSaving(true);setBusy(true);setError('');setNotice('');
     try{const response=await api.post(`/api/client/requests/${selected.request_id}/${action}`,payload);setNotice(response.data.message);setSelected(null);await load();}
     catch(e){setError(errorText(e));}finally{setBusy(false);setSaving(false);}

@@ -32,6 +32,17 @@ class WorkerController extends Controller
         $weightTotal = 100.0;
 
         // Aggregate to avoid counting reviews or jobs multiple times after joining skills.
+        $hasSubCols = \Illuminate\Support\Facades\Schema::hasColumn('users', 'subscription_plan');
+        $selectCols = [
+            'wp.worker_id', 'u.user_id', 'u.full_name', 'u.profile_photo_path', 'wp.bio',
+            'wp.base_rate', 'wp.years_experience', 'wp.verification_status',
+            'wp.is_available', 'wp.operating_radius_km', 'wp.latitude', 'wp.longitude',
+            'reviews.rating_avg', 'reviews.rating_count', 'jobs.completed_jobs',
+        ];
+        if ($hasSubCols) {
+            $selectCols[] = 'u.subscription_plan';
+            $selectCols[] = 'u.subscription_expires_at';
+        }
         $workers = DB::table('worker_profiles as wp')
             ->join('users as u', 'u.user_id', '=', 'wp.user_id')
             ->leftJoinSub(
@@ -47,10 +58,7 @@ class WorkerController extends Controller
                 'jobs', 'jobs.worker_id', '=', 'wp.worker_id'
             )
             ->where('u.role', 'worker')->where('u.account_status', 'active')
-            ->select('wp.worker_id', 'u.user_id', 'u.full_name', 'u.profile_photo_path', 'wp.bio',
-                'wp.base_rate', 'wp.years_experience', 'wp.verification_status',
-                'wp.is_available', 'wp.operating_radius_km', 'wp.latitude', 'wp.longitude',
-                'reviews.rating_avg', 'reviews.rating_count', 'jobs.completed_jobs')
+            ->select(...$selectCols)
             ->get();
 
         $ids = $workers->pluck('worker_id')->all();
@@ -70,6 +78,8 @@ class WorkerController extends Controller
         $data = $workers->map(function ($w) use ($request, $skills, $approvedDocuments, $originLat, $originLng,
             $ratingWeight, $distanceWeight, $jobsWeight, $experienceWeight, $weightTotal) {
             $w->skills = $skills->get($w->worker_id, collect())->values();
+            $w->subscription_plan = SubscriptionController::isPro($w) ? 'pro' : 'free';
+            unset($w->subscription_expires_at);
             $w->avatar_url = $w->profile_photo_path ? route($request->routeIs('api.mobile.v1.*') ? 'api.mobile.v1.profile-photos.show' : 'profile-photos.show', ['user' => $w->user_id, 'v' => substr(hash('sha256', $w->profile_photo_path), 0, 16)]) : null;
             unset($w->profile_photo_path);
             $w->rating_avg = $w->rating_avg === null ? null : round((float) $w->rating_avg, 2);

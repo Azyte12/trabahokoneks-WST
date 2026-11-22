@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\OperationsController;
 use App\Http\Controllers\Api\PortalController;
 use App\Http\Controllers\Api\ProfilePhotoController;
 use App\Http\Controllers\Api\QuotationController;
+use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\WorkerController;
 use App\Http\Controllers\Api\WorkerOnboardingController;
 use App\Http\Controllers\Api\WorkerPayoutController;
@@ -66,6 +67,10 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::put('/worker/requests/{requestId}/quote', [QuotationController::class, 'propose']);
     Route::post('/client/requests/{requestId}/quote/accept', [QuotationController::class, 'accept']);
     Route::get('/portal/overview', [PortalController::class, 'overview']);
+    Route::get('/subscription', [SubscriptionController::class, 'show']);
+    Route::post('/subscription/upgrade', [SubscriptionController::class, 'upgrade']);
+    Route::post('/subscription/downgrade', [SubscriptionController::class, 'downgrade']);
+    Route::get('/admin/subscriptions', [SubscriptionController::class, 'adminIndex']);
     Route::get('/client/address', [PortalController::class, 'address']);
     Route::put('/client/address', [PortalController::class, 'address']);
     Route::get('/worker/reviews', [PortalController::class, 'reviews']);
