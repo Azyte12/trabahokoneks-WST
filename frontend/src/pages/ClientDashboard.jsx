@@ -42,8 +42,7 @@ export default function ClientDashboard() {
   const [loadingWorkers, setLoadingWorkers] = useState(true);
   const [workerError, setWorkerError] = useState("");
   const [origin, setOrigin] = useState(null);
-  const [page, setPage] = useState(1);
-  const PAGE_SIZE = 8;
+  const [visibleCount, setVisibleCount] = useState(6);
 
   useEffect(() => {
     if (!['Find workers','Saved workers'].includes(currentSection)) return;
@@ -108,11 +107,10 @@ export default function ClientDashboard() {
   }, [workers, category, search]);
   const recommendationTarget = category !== "All trades" ? category : search.trim() ? `"${search.trim()}"` : "your job";
 
-  // Pagination changes cards only; the map continues displaying ALL filtered workers.
-  const pages = Math.max(1, Math.ceil(workers.length / PAGE_SIZE));
-  const currentPage = Math.min(page, pages);
-  const pagedWorkers = workers.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  useEffect(() => { setPage(1); }, [search, category, sort, onlySaved]);
+  // Show top 6 by default with a "Show More (+N)" button like the leaderboard design.
+  const pagedWorkers = workers.slice(0, visibleCount);
+  const remainingWorkers = Math.max(0, workers.length - pagedWorkers.length);
+  useEffect(() => { setVisibleCount(6); }, [search, category, sort, onlySaved]);
 
   useEffect(() => { api.get('/api/client/saved-workers').then(({data}) => setSaved(data.worker_ids.map(Number))).catch(error => setNotice(error.response?.data?.message || 'Unable to load saved workers.')); }, []);
   const toggleSaved = async (id) => {
@@ -178,130 +176,110 @@ export default function ClientDashboard() {
               <WorkerMap workers={workers} origin={origin} onViewProfile={setProfileWorker} />
             </div>
           </section>
-          <section className="hc-results hc-leaderboard-panel" aria-label="Worker results">
-            <div className="hc-results-head">
-              <div>
-                <span className="hc-eyebrow">LIVE RANKINGS</span>
-                <strong>{workers.length} matching workers</strong>
-                <small>Click any worker on the leaderboard to inspect their full profile.</small>
+          <section className="hc-results hc-leaderboard-card" aria-label="Worker results">
+            <div className="hc-lb-header">
+              <div className="hc-lb-title">
+                <span className="hc-lb-trophy" aria-hidden="true">🏆</span>
+                <div>
+                  <strong>Worker Leaderboard</strong>
+                  <small>{workers.length} matching workers</small>
+                </div>
               </div>
-              <select aria-label="Sort workers" value={sort} onChange={e=>setSort(e.target.value)}><option value="nearest">Highest ranked</option><option value="price">Lowest base rate</option><option value="name">Name A–Z</option></select>
+              <div className="hc-lb-controls">
+                <span className="hc-lb-count-pill">Total: {workers.length}</span>
+                <select aria-label="Sort workers" value={sort} onChange={e=>setSort(e.target.value)}><option value="nearest">Highest ranked</option><option value="price">Lowest base rate</option><option value="name">Name A–Z</option></select>
+              </div>
             </div>
+
             {!loadingWorkers && !workerError && recommendedWorker && (
-              <aside className="hc-recommend-card" aria-label="Recommended worker">
+              <aside className="hc-recommend-card hc-lb-recommend" aria-label="Recommended worker">
                 <div className="hc-recommend-badge">★ Recommended best match for {recommendationTarget}</div>
-                <div className="hc-recommend-body">
-                  <div>
+                <div className="hc-lb-recommend-row">
+                  <div className="hc-lb-recommend-info">
                     <strong>{recommendedWorker.full_name}</strong>
-                    <p>{(recommendedWorker.skills || []).map(s => s.category_name).join(" · ")}</p>
                     <small>
-                      Rank {recommendedWorker.ranking_score}/100
-                      {recommendedWorker.starting_rank_applied ? " (Verified background check)" : recommendedWorker.rating_avg != null ? ` · ★ ${Number(recommendedWorker.rating_avg).toFixed(1)}` : ""}
-                      {recommendedWorker.distance_km != null ? ` · ${recommendedWorker.distance_km} km away` : ""}
-                      {recommendedWorker.base_rate != null ? ` · ₱${Number(recommendedWorker.base_rate).toFixed(2)} base rate` : ""}
+                      {(recommendedWorker.skills || []).map(s => s.category_name).join(" · ")}
+                      {recommendedWorker.distance_km != null ? ` · ${recommendedWorker.distance_km} km` : ""}
+                      {recommendedWorker.base_rate != null ? ` · ₱${Number(recommendedWorker.base_rate).toFixed(2)}` : ""}
                     </small>
                   </div>
-                  <div className="hc-recommend-actions">
-                    <button type="button" className="hc-outline" onClick={() => setProfileWorker(recommendedWorker)}>View profile</button>
-                    <button type="button" className="hc-book" onClick={() => setBookingWorker(recommendedWorker)}>Book recommended</button>
+                  <div className="hc-lb-recommend-actions">
+                    <button type="button" className="hc-outline" onClick={() => setProfileWorker(recommendedWorker)}>View</button>
+                    <button type="button" className="hc-book" onClick={() => setBookingWorker(recommendedWorker)}>Book</button>
                   </div>
                 </div>
               </aside>
             )}
-            <div className="hc-worker-list hc-rank-list" role="list">
+
+            <div className="hc-lb-list" role="list">
               {!loadingWorkers && !workerError && pagedWorkers.map((w, idx) => {
-                const rankNumber = (currentPage - 1) * PAGE_SIZE + idx + 1;
+                const rankNumber = idx + 1;
                 const name = w.full_name || "Unnamed worker";
                 const skills = (w.skills || []).map(item => item.category_name);
-                const isSaved = saved.includes(w.worker_id);
-                const available = Boolean(Number(w.is_available));
                 const isRecommended = recommendedWorker && recommendedWorker.worker_id === w.worker_id;
                 const isVerified = w.verification_status === 'Verified';
-                const canBook = available && isVerified && w.skills?.length > 0 && Number(w.base_rate) > 0;
-                const tierClass = isVerified && rankNumber <= 3 ? `hc-rank-top-${rankNumber}` : "";
+                const hasRank = isVerified && w.ranking_score != null;
+                const tierClass = hasRank && rankNumber <= 3 ? `hc-lb-tier-${rankNumber}` : hasRank ? "hc-lb-tier-regular" : "hc-lb-tier-unverified";
                 return (
                   <article
                     key={w.worker_id}
                     role="listitem"
-                    className={`hc-worker-card hc-rank-row ${isRecommended ? "hc-worker-recommended" : ""} ${tierClass}`}
+                    className={`hc-lb-bar ${tierClass} ${isRecommended ? "hc-lb-bar-recommended" : ""}`}
                     onClick={(e) => {
                       if (!e.target.closest('button')) setProfileWorker(w);
                     }}
                   >
-                    <div className="hc-rank-main">
-                      <div className={`hc-rank-badge ${tierClass}`} aria-label={isVerified ? `Rank ${rankNumber}` : "Unranked"}>
-                        {isVerified && w.ranking_score != null ? `#${rankNumber}` : "—"}
-                      </div>
-                      <button type="button" className="hc-worker-profile-link" aria-label={`View ${name}'s profile`} onClick={() => setProfileWorker(w)}><ProfileAvatar user={w} /></button>
-                      <div className="hc-rank-info">
-                        <div className="hc-rank-title-row">
-                          <h2>
-                            <button type="button" className="hc-worker-name" onClick={() => setProfileWorker(w)}>{name}</button>
-                            {w.subscription_plan === 'pro' && <span className="hc-best-pill">★ PRO</span>}
-                            {isRecommended && <span className="hc-best-pill">★ Best Match</span>}
-                          </h2>
-                          <button
-                            type="button"
-                            className={`hc-heart ${isSaved ? "hc-heart-on" : ""}`}
-                            onClick={() => toggleSaved(w.worker_id)}
-                            aria-label={`${isSaved ? "Unsave" : "Save"} ${name}`}
-                            aria-pressed={isSaved}
-                          >
-                            {isSaved ? "♥" : "♡"}
-                          </button>
-                        </div>
-                        <p className="hc-rank-skills">{skills.length ? skills.join(" · ") : "No skills listed"}</p>
-                        <div className="hc-rank-meta">
-                          <span>{w.years_experience ?? "—"} yrs · {w.rating_avg == null ? (isVerified ? "Background check verified" : "Not yet rated") : `★ ${Number(w.rating_avg).toFixed(1)} (${w.rating_count})`}</span>
-                          <span>· {w.completed_jobs ?? 0} jobs</span>
-                          <span>· {w.distance_km == null ? "Distance unavailable" : `${w.distance_km} km`}</span>
-                        </div>
-                        <p className="hc-rank-score-line">
-                          <strong>{!isVerified || w.ranking_score == null ? "Ranking score: Awaiting Admin verification" : `Ranking score: ${w.ranking_score}/100`}</strong>
-                          {isVerified && w.starting_rank_applied ? " (Starting rank)" : ""}
-                          {" · "}
-                          <span>{available ? "● Available" : "○ Unavailable"}</span>
-                          {!isVerified && <small> · {w.verification_status === 'Pending' ? 'Awaiting Admin review' : w.verification_status || "Unknown"}</small>}
-                        </p>
-                      </div>
+                    <span className="hc-lb-pos" aria-label={hasRank ? `Rank ${rankNumber}` : "Unranked"}>
+                      {hasRank ? (rankNumber === 1 ? "👑" : `#${rankNumber}`) : "—"}
+                    </span>
+                    <div className="hc-lb-identity">
+                      <button type="button" className="hc-worker-name hc-lb-name" onClick={() => setProfileWorker(w)}>{name}</button>
+                      {w.subscription_plan === 'pro' && <span className="hc-lb-tag">★ PRO</span>}
+                      {isRecommended && <span className="hc-lb-tag">★ Best Match</span>}
+                      <small className="hc-lb-sub">
+                        {skills.length ? skills.join(" · ") : "No skills listed"}
+                        {w.base_rate != null && Number(w.base_rate) > 0 ? ` · ₱${Number(w.base_rate).toFixed(0)}` : ""}
+                      </small>
+                      <span className="ho-sr-only">
+                        {!hasRank ? "Ranking score: Awaiting Admin verification" : `Ranking score: ${w.ranking_score}/100`}
+                      </span>
                     </div>
-                    <div className="hc-rank-side">
-                      <div className="hc-rank-score-box">
-                        <span className="hc-rank-score-num">{isVerified && w.ranking_score != null ? w.ranking_score : "—"}</span>
-                        <small>{isVerified && w.ranking_score != null ? "/ 100 PTS" : "UNRANKED"}</small>
-                      </div>
-                      <strong className="hc-rank-rate">{w.base_rate == null ? "Rate not set" : `₱${Number(w.base_rate).toFixed(2)}`}</strong>
-                      <div className="hc-rank-cta">
-                        <button type="button" className="hc-outline hc-rank-view-btn" onClick={() => setProfileWorker(w)}>Details</button>
-                        <button
-                          type="button"
-                          className="hc-book hc-rank-book-btn"
-                          disabled={!canBook}
-                          onClick={() => setBookingWorker(w)}
-                        >
-                          {w.verification_status !== 'Verified' ? 'Awaiting verification' : !available ? 'Currently unavailable' : 'Book Request'}
-                        </button>
-                      </div>
-                    </div>
+                    {hasRank ? (
+                      <span className="hc-lb-pts">{w.ranking_score} PTS</span>
+                    ) : (
+                      <button type="button" className="hc-lb-pts hc-lb-pts-unverified" disabled>Awaiting verification</button>
+                    )}
                   </article>
                 );
               })}
               {!loadingWorkers && !workerError && workers.length === 0 &&
                 <div className="hc-empty">No workers match your filters, or this page has no worker records.</div>}
-            {workers.length > PAGE_SIZE && (
-              <nav aria-label="Worker card pagination" className="hc-rank-pagination">
-                <button type="button" className="hc-outline" disabled={currentPage === 1} onClick={() => setPage(n => Math.max(1,n-1))}>← Previous</button>
-                <span>Page {currentPage} of {pages}</span>
-                <button type="button" className="hc-outline" disabled={currentPage === pages} onClick={() => setPage(n => Math.min(pages,n+1))}>Next →</button>
-              </nav>
-            )}
             </div>
+
+            {remainingWorkers > 0 && (
+              <button
+                type="button"
+                className="hc-lb-show-more"
+                onClick={() => setVisibleCount(c => c + 5)}
+              >
+                Show More (+{Math.min(5, remainingWorkers)})
+              </button>
+            )}
+            {visibleCount > 6 && workers.length > 6 && remainingWorkers === 0 && (
+              <button
+                type="button"
+                className="hc-lb-show-more"
+                onClick={() => setVisibleCount(6)}
+              >
+                Show Less
+              </button>
+            )}
           </section>
         </div>}
       </>}
       </main>
       {confirmation}
-      {profileWorker && <WorkerProfileModal worker={profileWorker} onClose={() => setProfileWorker(null)} onBook={worker => {setProfileWorker(null);setBookingWorker(worker);}} />}
+      {profileWorker && <WorkerProfileModal worker={profileWorker} isSaved={saved.includes(profileWorker.worker_id)} onToggleSave={() => toggleSaved(profileWorker.worker_id)} onClose={() => setProfileWorker(null)} onBook={worker => {setProfileWorker(null);setBookingWorker(worker);}} />}
       {bookingWorker && <ClientBookingDialog worker={bookingWorker} onClose={() => setBookingWorker(null)} onBooked={() => {setBookingWorker(null);navigate('/client/requests');}} />}
       <nav className="hc-mobile-nav" aria-label="Client navigation"><button aria-current={currentSection === 'Find workers' ? 'page' : undefined} onClick={()=>chooseNav("Find workers")}>⌖<span>Find workers</span></button><button aria-current={currentSection === 'My requests' ? 'page' : undefined} onClick={()=>chooseNav("My requests")}>▤<span>Requests</span></button><button aria-current={currentSection === 'Messages' ? 'page' : undefined} onClick={()=>chooseNav("Messages")}>◉<span>Messages</span></button><button aria-label="More navigation options" aria-expanded={menuOpen} aria-current={!['Find workers', 'My requests', 'Messages'].includes(currentSection) ? 'page' : undefined} onClick={()=>setMenuOpen(v=>!v)}>☰<span>More</span></button></nav>
     </div>

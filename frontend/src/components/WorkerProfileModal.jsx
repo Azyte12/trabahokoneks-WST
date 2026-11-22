@@ -4,10 +4,10 @@ import { StatusBadge } from './AdminVerificationPanel';
 
 export const canBookWorker = worker => Boolean(Number(worker.is_available)) && worker.verification_status === 'Verified' && worker.skills?.length > 0 && Number(worker.base_rate) > 0;
 
-export default function WorkerProfileModal({ worker, onClose, onBook }) {
+export default function WorkerProfileModal({ worker, isSaved = false, onToggleSave, onClose, onBook }) {
   const bookable = canBookWorker(worker);
   return <PortalModal title={worker.full_name || 'Worker profile'} onClose={onClose} wide>
-    <div className="ho-review-heading"><ProfileAvatar user={worker} large /><div><StatusBadge value={worker.verification_status || 'Pending'} /><p>{Number(worker.is_available) ? 'Accepting bookings' : 'Currently unavailable'}</p></div></div>
+    <div className="ho-review-heading"><ProfileAvatar user={worker} large /><div><StatusBadge value={worker.verification_status || 'Pending'} /><p>{Number(worker.is_available) ? 'Accepting bookings' : 'Currently unavailable'}</p></div>{onToggleSave && <button type="button" className="ho-button-secondary" style={{marginLeft:'auto'}} onClick={onToggleSave} aria-pressed={isSaved}>{isSaved ? '♥ Saved worker' : '♡ Save worker'}</button>}</div>
     <section className="ho-review-section"><h3>About my services</h3><p className="ho-worker-bio">{worker.bio || 'This worker has not added a bio yet.'}</p></section>
     <dl className="ho-detail-grid">
       <div><dt>Services offered</dt><dd>{worker.skills?.map(skill => skill.category_name).join(', ') || 'No services listed'}</dd></div>
