@@ -11,6 +11,7 @@ export default function WorkerOnboardingPanel() {
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [file, setFile] = useState(null), [documentType, setDocumentType] = useState('Government ID');
   const [otherChecked, setOtherChecked] = useState(false), [otherSkillsText, setOtherSkillsText] = useState('');
+  const [serviceAddress, setServiceAddress] = useState('Bongabong, Oriental Mindoro');
   const [pickingLocation,setPickingLocation]=useState(false);
   const [modal,setModal]=useState(null);
   const {confirm,confirmation}=useConfirmation();
@@ -74,7 +75,7 @@ export default function WorkerOnboardingPanel() {
           ['base_rate', 'Base rate (PHP)', 1, 1000000, '0.01'], ['operating_radius_km', 'Service radius (km)', 1, 200, '0.01'],
           ['years_experience', 'Years of experience', 0, 80, '1'],
         ].map(([key, label, min, max, step]) => <label key={key}>{label}<input required type="number" min={min} max={max} step={step} value={form[key]} onChange={e => setForm({ ...form, [key]: e.target.value })} /></label>)}
-        <section className="ho-location-summary"><div><h3>Service location</h3><p>{locationPoint(form)?'A location is selected. Save your service profile to keep it.':'Choose where you offer your services.'}</p></div><button type="button" className="ho-button-secondary" disabled={busy} onClick={()=>setPickingLocation(true)}>{locationPoint(form)?'Change location on map':'Choose location on map'}</button></section>
+        <section className="ho-location-summary"><div><h3>Service location</h3><p>{locationPoint(form)?`Confirmed map pin (${Number(form.latitude).toFixed(5)}, ${Number(form.longitude).toFixed(5)}). Save your service profile to keep it.`:'Enter your service address below, then pinpoint and confirm it on the map.'}</p><label style={{display:'block',marginTop:8}}>Service address<input type="text" maxLength={255} placeholder="e.g. Barangay Anilao, Bongabong, Oriental Mindoro" value={serviceAddress} onChange={e=>setServiceAddress(e.target.value)}/></label></div><button type="button" className="ho-button-secondary" disabled={busy} onClick={()=>setPickingLocation(true)}>{locationPoint(form)?'Change location on map':'Choose location on map'}</button></section>
         <fieldset><legend>Services offered</legend>{data.categories.map(category => <label key={category.category_id}>
           <input type="checkbox" checked={form.skills.includes(Number(category.category_id))} onChange={e => setForm({ ...form, skills: e.target.checked ? [...form.skills, Number(category.category_id)] : form.skills.filter(id => id !== Number(category.category_id)) })} />{category.category_name}
         </label>)}
@@ -99,7 +100,7 @@ export default function WorkerOnboardingPanel() {
       <div className="ho-table-wrap"><table className="ho-data-table"><caption className="ho-sr-only">Uploaded verification documents</caption><thead><tr><th scope="col">Document</th><th scope="col">Review status</th><th scope="col">Action</th></tr></thead><tbody>{data.documents.map(doc=><tr key={doc.document_id}><td>{doc.document_type}</td><td>{doc.review_status}</td><td><button className="ho-button-secondary" onClick={()=>download(doc.document_id)}>Download</button></td></tr>)}{!data.documents.length&&<tr><td colSpan={3}>No documents uploaded yet.</td></tr>}</tbody></table></div>
       </PortalModal>}
     </>}
-    {pickingLocation&&<LocationPickerModal value={form} onClose={()=>setPickingLocation(false)} onConfirm={point=>{setForm(value=>({...value,...point}));setPickingLocation(false);}}/>}
+    {pickingLocation&&<LocationPickerModal value={form} initialAddress={serviceAddress} onClose={()=>setPickingLocation(false)} onConfirm={point=>{if(point.address)setServiceAddress(point.address);setForm(value=>({...value,latitude:point.latitude,longitude:point.longitude}));setPickingLocation(false);}}/>}
     {confirmation}
   </section>;
 }

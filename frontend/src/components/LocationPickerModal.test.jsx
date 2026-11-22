@@ -17,7 +17,7 @@ test('clicking the map selects coordinates without typing and confirmation retur
   choosePoint(12.77012345,121.50123456);
   expect(screen.getByLabelText('Selected map coordinates')).toHaveTextContent('12.770123, 121.501235');
   fireEvent.click(screen.getByRole('button',{name:'Use this location'}));
-  expect(confirm).toHaveBeenCalledWith({latitude:12.77012345,longitude:121.50123456});
+  expect(confirm).toHaveBeenCalledWith(expect.objectContaining({latitude:12.77012345,longitude:121.50123456}));
 });
 
 test('cancelling a different map point does not change the saved form location',()=>{
@@ -29,7 +29,17 @@ test('cancelling a different map point does not change the saved form location',
 test('selecting the map center works without device-location permission',()=>{
   const confirm=jest.fn();render(<LocationPickerModal value={null} onClose={jest.fn()} onConfirm={confirm}/>);
   fireEvent.click(screen.getByRole('button',{name:'Select map center'}));fireEvent.click(screen.getByRole('button',{name:'Use this location'}));
-  expect(confirm).toHaveBeenCalledWith({latitude:12.75,longitude:121.49});
+  expect(confirm).toHaveBeenCalledWith(expect.objectContaining({latitude:12.75,longitude:121.49}));
+});
+
+test('entering an address pinpoints it on the map and lets the user confirm accuracy',async()=>{
+  const confirm=jest.fn();render(<LocationPickerModal value={null} onClose={jest.fn()} onConfirm={confirm}/>);
+  fireEvent.change(screen.getByLabelText('Enter address to pinpoint'),{target:{value:'Barangay Anilao, Bongabong, Oriental Mindoro'}});
+  fireEvent.click(screen.getByRole('button',{name:'Pinpoint address on map'}));
+  expect(await screen.findByText(/Pinpointed: Barangay Anilao, Bongabong, Oriental Mindoro/)).toBeInTheDocument();
+  expect(screen.getByLabelText('Selected map coordinates')).toHaveTextContent('12.718500, 121.481200');
+  fireEvent.click(screen.getByRole('button',{name:'Use this location'}));
+  expect(confirm).toHaveBeenCalledWith(expect.objectContaining({latitude:12.7185,longitude:121.4812,address:'Barangay Anilao, Bongabong, Oriental Mindoro'}));
 });
 
 test('a Worker can save the chosen map point through the existing onboarding API',async()=>{
