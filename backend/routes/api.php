@@ -69,6 +69,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('/portal/overview', [PortalController::class, 'overview']);
     Route::get('/subscription', [SubscriptionController::class, 'show']);
     Route::post('/subscription/upgrade', [SubscriptionController::class, 'upgrade']);
+    Route::post('/subscription/verify', [SubscriptionController::class, 'verify']);
     Route::post('/subscription/downgrade', [SubscriptionController::class, 'downgrade']);
     Route::get('/admin/subscriptions', [SubscriptionController::class, 'adminIndex']);
     Route::get('/client/address', [PortalController::class, 'address']);

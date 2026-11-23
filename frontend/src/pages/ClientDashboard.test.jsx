@@ -94,7 +94,7 @@ test('Client subscription plan section displays Free vs Pro comparison and can u
   expect(await screen.findByText(/Current plan: Free Plan/)).toBeInTheDocument();
   expect(screen.getByText(/settled face-to-face \(F2F\)/i)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Upgrade to Pro Plan' }));
-  const modal = await screen.findByRole('dialog', { name: 'Upgrade to Hanaply Pro' });
+  const modal = await screen.findByRole('dialog', { name: /Upgrade to Hanaply Pro/ });
   fireEvent.click(within(modal).getByRole('button', { name: /Pay ₱99\.00 & Activate Pro/ }));
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/subscription/upgrade', { billing_cycle: 'monthly', payment_method: 'GCash' }));
 });

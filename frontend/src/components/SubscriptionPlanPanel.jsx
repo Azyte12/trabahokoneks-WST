@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api/axios';
 import PortalModal from './PortalModal';
 import LoadingSkeleton from './LoadingSkeleton';
@@ -13,11 +13,13 @@ export default function SubscriptionPlanPanel({ role }) {
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [verifyingRef, setVerifyingRef] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [upgradeModal, setUpgradeModal] = useState(false);
   const [billingCycle, setBillingCycle] = useState('monthly');
   const [paymentMethod, setPaymentMethod] = useState('GCash');
+  const returnHandled = useRef(false);
 
   const load = useCallback(async (signal) => {
     setBusy(true);
@@ -25,7 +27,26 @@ export default function SubscriptionPlanPanel({ role }) {
     try {
       const endpoint = isAdmin ? '/api/admin/subscriptions' : '/api/subscription';
       const response = await api.get(endpoint, { signal, params: isAdmin ? { page } : undefined });
-      if (!signal?.aborted) setData(response.data);
+      if (signal?.aborted) return;
+      setData(response.data);
+
+      if (!isAdmin && !returnHandled.current) {
+        const params = new URLSearchParams(window.location.search);
+        const checkoutState = params.get('checkout');
+        const ref = params.get('reference');
+        if (checkoutState === 'returned' && ref) {
+          returnHandled.current = true;
+          const verified = await api.post('/api/subscription/verify', { reference_number: ref });
+          if (!signal?.aborted) {
+            setNotice(verified.data.message || 'Xendit confirmed your Pro subscription.');
+            const refreshed = await api.get('/api/subscription', { signal });
+            if (!signal?.aborted) setData(refreshed.data);
+          }
+        } else if (checkoutState === 'cancelled') {
+          returnHandled.current = true;
+          setNotice('Xendit test checkout was closed. You can confirm or retry your Pro upgrade below.');
+        }
+      }
     } catch (e) {
       if (!signal?.aborted) setError(errText(e));
     } finally {
@@ -39,16 +60,25 @@ export default function SubscriptionPlanPanel({ role }) {
     return () => controller.abort();
   }, [load]);
 
-  async function handleUpgrade(event) {
-    event.preventDefault();
+  async function handleUpgrade(event, useXenditRedirect = false) {
+    event?.preventDefault();
     setSaving(true);
     setError('');
     setNotice('');
     try {
-      const response = await api.post('/api/subscription/upgrade', {
+      const payload = {
         billing_cycle: billingCycle,
         payment_method: paymentMethod,
-      });
+        ...(useXenditRedirect ? { use_xendit_checkout: true } : {}),
+      };
+      const response = await api.post('/api/subscription/upgrade', payload);
+      if (response.data.checkout_url) {
+        const url = new URL(response.data.checkout_url);
+        if (url.protocol === 'https:' && ['checkout-staging.xendit.co', 'dev.xen.to'].includes(url.hostname)) {
+          window.location.assign(response.data.checkout_url);
+          return;
+        }
+      }
       setNotice(response.data.message);
       setUpgradeModal(false);
       await load();
@@ -56,6 +86,21 @@ export default function SubscriptionPlanPanel({ role }) {
       setError(errText(e));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleVerify(referenceNumber) {
+    setVerifyingRef(referenceNumber);
+    setError('');
+    setNotice('');
+    try {
+      const response = await api.post('/api/subscription/verify', { reference_number: referenceNumber });
+      setNotice(response.data.message);
+      await load();
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setVerifyingRef(null);
     }
   }
 
@@ -85,7 +130,7 @@ export default function SubscriptionPlanPanel({ role }) {
           <h2>Platform subscriptions</h2>
           <button className="ho-button-secondary" disabled={busy} onClick={() => load()}>Refresh</button>
         </div>
-        <p className="ho-muted">Service job payments are settled face-to-face (F2F) on location. Hanaply monetizes through Worker and Client Pro subscriptions.</p>
+        <p className="ho-muted">Service job payments are settled face-to-face (F2F) on location. Hanaply monetizes through Worker and Client Pro subscriptions (Xendit Test Mode).</p>
         {error && <p role="alert" className="ho-error">{error}</p>}
         <div className="hp-grid4" style={{ marginBottom: 18 }}>
           <div className="hp-card"><div className="hp-kpi-label">Subscription revenue</div><div className="hp-kpi-value">{php(summary.total_revenue)}</div></div>
@@ -102,7 +147,7 @@ export default function SubscriptionPlanPanel({ role }) {
                 <th scope="col">Subscriber</th>
                 <th scope="col">Role</th>
                 <th scope="col">Billing cycle</th>
-                <th scope="col">Method</th>
+                <th scope="col">Provider / Method</th>
                 <th scope="col">Amount</th>
                 <th scope="col">Status</th>
               </tr>
@@ -114,7 +159,7 @@ export default function SubscriptionPlanPanel({ role }) {
                   <td>{row.full_name}<small>{row.email}</small></td>
                   <td>{row.role}</td>
                   <td>{row.billing_cycle}</td>
-                  <td>{row.payment_method}</td>
+                  <td>{row.payment_provider || 'Xendit'} · {row.payment_method}</td>
                   <td>{php(row.amount)}</td>
                   <td><StatusBadge value={row.status} /></td>
                 </tr>
@@ -136,6 +181,7 @@ export default function SubscriptionPlanPanel({ role }) {
   const isPro = data?.plan === 'pro';
   const usage = data?.usage || {};
   const pricing = data?.pricing || { monthly: role === 'worker' ? 199 : 99, annual: role === 'worker' ? 1990 : 990 };
+  const xenditConfigured = Boolean(data?.xendit?.configured);
 
   return (
     <section className="ho-panel">
@@ -143,6 +189,7 @@ export default function SubscriptionPlanPanel({ role }) {
         <h2>Subscription plan</h2>
         <button className="ho-button-secondary" disabled={busy || saving} onClick={() => load()}>Refresh plan</button>
       </div>
+      <p className="ho-muted">Xendit Sandbox / Test Mode enabled. No real money is charged during testing and defense demonstrations.</p>
       {notice && <p role="status" className="ho-success">{notice}</p>}
       {error && !upgradeModal && <p role="alert" className="ho-error">{error}</p>}
 
@@ -194,7 +241,7 @@ export default function SubscriptionPlanPanel({ role }) {
 
             <article className="ho-card" style={{ border: '2px solid var(--theme-primary)' }}>
               <h3>★ Hanaply Pro — {php(pricing.monthly)} / month</h3>
-              <p className="ho-muted">Or {php(pricing.annual)} / year (save 2 months). Full access with unlimited usage.</p>
+              <p className="ho-muted">Or {php(pricing.annual)} / year (save 2 months). Full access with unlimited usage via Xendit Test Mode.</p>
               <ul>
                 {role === 'worker' ? (
                   <>
@@ -228,9 +275,10 @@ export default function SubscriptionPlanPanel({ role }) {
                   <th scope="col">Reference</th>
                   <th scope="col">Plan</th>
                   <th scope="col">Cycle</th>
-                  <th scope="col">Method</th>
+                  <th scope="col">Provider / Method</th>
                   <th scope="col">Amount</th>
                   <th scope="col">Status</th>
+                  <th scope="col" className="ho-cell-actions">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -239,23 +287,39 @@ export default function SubscriptionPlanPanel({ role }) {
                     <td><strong>{tx.reference_number}</strong></td>
                     <td>Hanaply Pro</td>
                     <td>{tx.billing_cycle}</td>
-                    <td>{tx.payment_method}</td>
+                    <td>{tx.payment_provider || 'Xendit'} · {tx.payment_method}</td>
                     <td>{php(tx.amount)}</td>
                     <td><StatusBadge value={tx.status} /></td>
+                    <td className="ho-cell-actions">
+                      {tx.status === 'Processing' ? (
+                        <div className="ho-table-actions">
+                          <button
+                            type="button"
+                            className="ho-button-secondary"
+                            disabled={verifyingRef === tx.reference_number}
+                            onClick={() => handleVerify(tx.reference_number)}
+                          >
+                            {verifyingRef === tx.reference_number ? 'Confirming…' : 'Confirm Xendit test payment'}
+                          </button>
+                        </div>
+                      ) : (
+                        <span>{tx.status === 'Paid' ? 'Xendit test confirmed' : '—'}</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {!data.transactions?.length && (
-                  <tr><td colSpan={6} className="ho-table-empty">No Pro subscription purchases yet.</td></tr>
+                  <tr><td colSpan={7} className="ho-table-empty">No Pro subscription purchases yet.</td></tr>
                 )}
               </tbody>
             </table>
           </div>
 
           {upgradeModal && (
-            <PortalModal title="Upgrade to Hanaply Pro" busy={saving} onClose={() => setUpgradeModal(false)}>
+            <PortalModal title="Upgrade to Hanaply Pro (Xendit Test Mode)" busy={saving} onClose={() => setUpgradeModal(false)}>
               {error && <p role="alert" className="ho-error">{error}</p>}
-              <form className="ho-form" onSubmit={handleUpgrade}>
-                <p>Unlock unlimited monthly jobs and full Pro benefits while keeping 100% face-to-face job settlements.</p>
+              <form className="ho-form" onSubmit={e => handleUpgrade(e, false)}>
+                <p>Xendit Sandbox Test Mode: Unlock unlimited monthly jobs and full Pro benefits while keeping 100% face-to-face job settlements.</p>
                 <label>
                   Billing cycle
                   <select value={billingCycle} onChange={e => setBillingCycle(e.target.value)}>
@@ -264,14 +328,29 @@ export default function SubscriptionPlanPanel({ role }) {
                   </select>
                 </label>
                 <label>
-                  Payment method
+                  Xendit test payment channel
                   <select value={paymentMethod} onChange={e => setPaymentMethod(e.target.value)}>
-                    <option value="GCash">GCash</option>
-                    <option value="Maya">Maya</option>
-                    <option value="Card">Debit / Credit Card</option>
+                    <option value="GCash">GCash (Xendit Sandbox)</option>
+                    <option value="QRPH">QR PH (Xendit Sandbox)</option>
+                    <option value="Maya">Maya (Xendit Sandbox)</option>
+                    <option value="Card">Debit / Credit Card (Xendit Sandbox)</option>
                   </select>
                 </label>
-                <button disabled={saving}>{saving ? 'Activating Pro…' : `Pay ${php(billingCycle === 'annual' ? pricing.annual : pricing.monthly)} & Activate Pro`}</button>
+                <div className="ho-table-actions" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+                  <button type="submit" disabled={saving}>
+                    {saving ? 'Activating Pro…' : `Pay ${php(billingCycle === 'annual' ? pricing.annual : pricing.monthly)} & Activate Pro (Test Mode)`}
+                  </button>
+                  {xenditConfigured && (
+                    <button
+                      type="button"
+                      className="ho-button-secondary"
+                      disabled={saving}
+                      onClick={e => handleUpgrade(e, true)}
+                    >
+                      Open Xendit Hosted Checkout Page
+                    </button>
+                  )}
+                </div>
               </form>
             </PortalModal>
           )}
