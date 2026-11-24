@@ -12,11 +12,18 @@
 .hc-lb-controls{display:flex;align-items:center;gap:8px}
 .hc-lb-count-pill{background:#fef5d1;color:#c98a00;font-weight:800;font-size:12px;padding:6px 12px;border-radius:999px;white-space:nowrap}
 .hc-lb-controls select{background:var(--theme-surface);border:1px solid var(--theme-border);padding:7px 10px;border-radius:10px;color:var(--theme-muted);font-size:12px}
-.hc-lb-recommend{margin:0;padding:11px 14px;border-radius:14px}
-.hc-lb-recommend-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.hc-lb-recommend{margin:0;padding:12px 14px;border-radius:14px}
+.hc-lb-recommend-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.hc-lb-recommend-top .hc-recommend-badge{margin-bottom:0}
+.hc-match-pct{background:var(--theme-primary);color:var(--theme-on-primary);font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px}
+.hc-lb-recommend-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .hc-lb-recommend-info{min-width:0;flex:1}
-.hc-lb-recommend-info strong{display:block;font-size:14px}
+.hc-lb-recommend-info strong{display:block;font-size:15px}
 .hc-lb-recommend-info small{display:block;font-size:11px;color:var(--theme-muted);margin-top:2px}
+.hc-recommend-reasons{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.hc-reason-chip{background:var(--theme-surface-subtle);border:1px solid var(--theme-border);color:var(--theme-text);font-size:10px;font-weight:650;padding:3px 8px;border-radius:6px}
+.hc-recommend-runnerup{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;padding-top:8px;border-top:1px dashed var(--theme-border);font-size:11px;color:var(--theme-muted)}
+.hc-recommend-runnerup .hc-worker-name{font-size:11px}
 .hc-lb-recommend-actions{display:flex;gap:6px;align-items:center}
 .hc-lb-recommend-actions .hc-outline,.hc-lb-recommend-actions .hc-book{min-height:32px;height:32px;padding:0 11px;font-size:11px;width:auto}
 .hc-lb-list{display:flex;flex-direction:column;gap:11px;flex:1}

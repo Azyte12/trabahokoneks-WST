@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import api from '../api/axios';
 
-export default function ClientBookingDialog({ worker, onClose, onBooked }) {
+export default function ClientBookingDialog({ worker, preferredCategory = '', initialDescription = '', onClose, onBooked }) {
   const dialog = useRef(null);
-  const [form, setForm] = useState({ category_id: worker.skills[0]?.category_id || '', service_address: '', scheduled_date: '', job_description: '' });
+  const matchedSkill = (worker.skills || []).find(
+    s => preferredCategory && preferredCategory !== 'All trades' && String(s.category_name).toLowerCase() === String(preferredCategory).toLowerCase()
+  ) || worker.skills?.[0];
+  const [form, setForm] = useState({
+    category_id: matchedSkill?.category_id || '',
+    service_address: '',
+    scheduled_date: '',
+    job_description: initialDescription && initialDescription.length >= 10 ? initialDescription : '',
+  });
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   useEffect(() => { const previous = document.activeElement; dialog.current?.focus(); return () => previous?.focus(); }, []);
   useEffect(() => { let active = true; api.get('/api/client/address').then(({data}) => { if (active && data.location) setForm(value => ({...value,service_address:[data.location.address_details,data.location.barangay,data.location.municipality,data.location.province].filter(Boolean).join(', ')})); }).catch(() => {}); return () => {active=false;}; }, []);

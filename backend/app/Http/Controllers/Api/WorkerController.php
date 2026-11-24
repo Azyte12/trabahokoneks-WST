@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class WorkerController extends Controller
 {
@@ -32,7 +33,7 @@ class WorkerController extends Controller
         $weightTotal = 100.0;
 
         // Aggregate to avoid counting reviews or jobs multiple times after joining skills.
-        $hasSubCols = \Illuminate\Support\Facades\Schema::hasColumn('users', 'subscription_plan');
+        $hasSubCols = Schema::hasColumn('users', 'subscription_plan');
         $selectCols = [
             'wp.worker_id', 'u.user_id', 'u.full_name', 'u.profile_photo_path', 'wp.bio',
             'wp.base_rate', 'wp.years_experience', 'wp.verification_status',
@@ -69,15 +70,37 @@ class WorkerController extends Controller
             ->select('ws.worker_id', 'sc.category_id', 'sc.category_name', 'ws.years_experience')
             ->get()->groupBy('worker_id');
 
+        $categoryStats = DB::table('service_requests as sr')
+            ->leftJoin('ratings_reviews as rr', 'rr.request_id', '=', 'sr.request_id')
+            ->whereIn('sr.worker_id', $ids)
+            ->where('sr.status', 'Completed')
+            ->groupBy('sr.worker_id', 'sr.category_id')
+            ->select(
+                'sr.worker_id',
+                'sr.category_id',
+                DB::raw('COUNT(DISTINCT sr.request_id) as completed_jobs'),
+                DB::raw('AVG(rr.rating_score) as rating_avg'),
+                DB::raw('COUNT(rr.review_id) as rating_count')
+            )
+            ->get()
+            ->keyBy(fn ($row) => $row->worker_id.':'.$row->category_id);
+
         $approvedDocuments = DB::table('worker_documents')
             ->whereIn('worker_id', $ids)
             ->where('review_status', 'Approved')
             ->select('worker_id', 'document_type')
             ->get()->groupBy('worker_id');
 
-        $data = $workers->map(function ($w) use ($request, $skills, $approvedDocuments, $originLat, $originLng,
+        $data = $workers->map(function ($w) use ($request, $skills, $categoryStats, $approvedDocuments, $originLat, $originLng,
             $ratingWeight, $distanceWeight, $jobsWeight, $experienceWeight, $weightTotal) {
-            $w->skills = $skills->get($w->worker_id, collect())->values();
+            $w->skills = $skills->get($w->worker_id, collect())->map(function ($skill) use ($w, $categoryStats) {
+                $stat = $categoryStats->get($w->worker_id.':'.$skill->category_id);
+                $skill->completed_jobs = (int) ($stat->completed_jobs ?? 0);
+                $skill->rating_avg = ($stat && $stat->rating_avg !== null) ? round((float) $stat->rating_avg, 2) : null;
+                $skill->rating_count = (int) ($stat->rating_count ?? 0);
+
+                return $skill;
+            })->values();
             $w->subscription_plan = SubscriptionController::isPro($w) ? 'pro' : 'free';
             unset($w->subscription_expires_at);
             $w->avatar_url = $w->profile_photo_path ? route($request->routeIs('api.mobile.v1.*') ? 'api.mobile.v1.profile-photos.show' : 'profile-photos.show', ['user' => $w->user_id, 'v' => substr(hash('sha256', $w->profile_photo_path), 0, 16)]) : null;

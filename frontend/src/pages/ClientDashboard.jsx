@@ -16,6 +16,38 @@ import "./ClientDashboard.css";
 
 // Worker cards now use the authenticated Laravel API.
 // Ratings and distances are intentionally omitted until those endpoints exist.
+const SERVICE_KEYWORD_SYNONYMS = {
+  plumbing: ['plumb', 'plumber', 'pipe', 'leak', 'faucet', 'sink', 'toilet', 'drain', 'clog', 'water', 'shower', 'valve', 'septic', 'pump', 'tap', 'hose'],
+  electrical: ['electric', 'electrician', 'wire', 'wiring', 'outlet', 'socket', 'breaker', 'switch', 'light', 'bulb', 'power', 'circuit', 'voltage', 'panel', 'rewire'],
+  carpentry: ['carpenter', 'carpentry', 'wood', 'cabinet', 'door', 'hinge', 'table', 'chair', 'roof', 'ceiling', 'floor', 'shelf', 'frame', 'furniture', 'window', 'partition'],
+  appliance: ['appliance', 'aircon', 'ac', 'refrigerator', 'fridge', 'freezer', 'washing', 'washer', 'dryer', 'tv', 'television', 'microwave', 'oven', 'fan', 'cooker'],
+  painting: ['paint', 'painter', 'painting', 'repaint', 'wall', 'primer', 'coat', 'varnish', 'brush', 'color'],
+  masonry: ['mason', 'masonry', 'concrete', 'cement', 'tile', 'tiling', 'brick', 'walling', 'plaster'],
+  welding: ['weld', 'welder', 'welding', 'gate', 'steel', 'metal', 'grill', 'iron'],
+  cleaning: ['clean', 'cleaning', 'cleaner', 'housekeeping', 'sanitize', 'wash', 'deep clean'],
+  solar: ['solar', 'panel', 'inverter', 'battery'],
+  cctv: ['cctv', 'camera', 'surveillance', 'security camera'],
+};
+
+function inferServiceFromQuery(query, availableCategories) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return null;
+  const realCategories = availableCategories.filter(c => c !== 'All trades');
+  const directMatch = realCategories.find(c => c.toLowerCase().includes(q) || q.includes(c.toLowerCase()));
+  if (directMatch) return directMatch;
+
+  for (const [group, keywords] of Object.entries(SERVICE_KEYWORD_SYNONYMS)) {
+    if (keywords.some(kw => q.includes(kw))) {
+      const cat = realCategories.find(c => {
+        const lower = c.toLowerCase();
+        return lower.includes(group) || keywords.some(kw => lower.includes(kw));
+      });
+      if (cat) return cat;
+    }
+  }
+  return null;
+}
+
 const SidebarItem = ({ icon, label, active, onClick }) => (
   <button type="button" className={`hc-nav-item ${active ? "hc-nav-active" : ""}`} onClick={onClick}>
     <span aria-hidden="true">{icon}</span><span>{label}</span>
@@ -67,45 +99,168 @@ export default function ClientDashboard() {
     ...new Set(rawWorkers.flatMap(w => (w.skills || []).map(s => s.category_name)))
   ], [rawWorkers]);
 
+  const inferredCategory = useMemo(
+    () => category !== "All trades" ? category : inferServiceFromQuery(search, categories),
+    [category, search, categories]
+  );
+
+  // Compute a service-specific suitability score & reasons for a worker based on the client's desired service.
+  const evaluateWorkerForService = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const targetCategory = inferredCategory;
+    const verifiedRates = rawWorkers
+      .filter(w => w.verification_status === 'Verified' && Number(w.base_rate) > 0 && (!targetCategory || (w.skills || []).some(s => s.category_name === targetCategory)))
+      .map(w => Number(w.base_rate));
+    const avgCategoryRate = verifiedRates.length
+      ? verifiedRates.reduce((a, b) => a + b, 0) / verifiedRates.length
+      : 600;
+
+    return (w) => {
+      const baseRank = Number(w.ranking_score ?? 0);
+      if (w.verification_status !== 'Verified') {
+        return { score: -1, matchPercent: 0, matchedSkill: null, reasons: [] };
+      }
+
+      const skills = w.skills || [];
+      const matchedSkill = targetCategory
+        ? skills.find(s => s.category_name.toLowerCase() === targetCategory.toLowerCase())
+        : query
+          ? skills.find(s => s.category_name.toLowerCase().includes(query)) || skills[0]
+          : skills[0];
+
+      let score = baseRank;
+      const reasons = [];
+
+      // 1. Service-specific skill match & specialization
+      if (targetCategory && matchedSkill) {
+        score += 14;
+        const skillJobs = Number(matchedSkill.completed_jobs ?? 0);
+        const skillRating = matchedSkill.rating_avg != null ? Number(matchedSkill.rating_avg) : null;
+        const skillExp = Number(matchedSkill.years_experience ?? w.years_experience ?? 0);
+
+        score += Math.min(10, skillJobs * 2.5);
+        if (skillRating != null) {
+          score += (skillRating / 5) * 6;
+        }
+        score += Math.min(5, skillExp * 0.5);
+
+        // Focused trade specialist bonus
+        if (skills.length <= 2) {
+          score += 2.5;
+        }
+
+        if (skillJobs > 0 && skillRating != null) {
+          reasons.push(`${skillJobs} completed ${matchedSkill.category_name} job${skillJobs > 1 ? 's' : ''} (★ ${skillRating.toFixed(1)})`);
+        } else if (skillJobs > 0) {
+          reasons.push(`${skillJobs} completed ${matchedSkill.category_name} job${skillJobs > 1 ? 's' : ''}`);
+        } else if (skillExp > 0) {
+          reasons.push(`${skillExp} yr${skillExp > 1 ? 's' : ''} in ${matchedSkill.category_name}`);
+        } else {
+          reasons.push(`Verified in ${matchedSkill.category_name}`);
+        }
+      } else if (matchedSkill) {
+        if (w.rating_avg != null) {
+          reasons.push(`★ ${Number(w.rating_avg).toFixed(1)} rating (${w.rating_count} review${w.rating_count === 1 ? '' : 's'})`);
+        } else if (w.starting_rank_applied) {
+          reasons.push('Verified background check');
+        }
+      }
+
+      // 2. Natural-language keyword match in bio or skill names
+      if (query) {
+        const terms = query.split(/\s+/).filter(t => t.length >= 3);
+        const bioLower = String(w.bio || '').toLowerCase();
+        const skillText = skills.map(s => s.category_name.toLowerCase()).join(' ');
+        const matchedTerms = terms.filter(t => bioLower.includes(t) || skillText.includes(t));
+        if (matchedTerms.length > 0) {
+          score += Math.min(8, matchedTerms.length * 3);
+        }
+      }
+
+      // 3. Proximity & operating radius coverage
+      if (w.distance_km != null) {
+        const dist = Number(w.distance_km);
+        const radius = Number(w.operating_radius_km ?? 10);
+        if (dist <= radius) {
+          score += 5 + Math.max(0, 3 - dist * 0.4);
+          reasons.push(`${dist} km away (within ${radius} km service area)`);
+        } else {
+          score -= Math.min(8, (dist - radius) * 0.8);
+          reasons.push(`${dist} km away`);
+        }
+      }
+
+      // 4. Rate competitiveness for the requested service
+      if (Number(w.base_rate) > 0) {
+        const rate = Number(w.base_rate);
+        if (rate <= avgCategoryRate) {
+          score += 2.5;
+        }
+        reasons.push(`₱${rate.toFixed(2)} base rate`);
+      }
+
+      // 5. Pro tier priority
+      if (w.subscription_plan === 'pro') {
+        score += 3;
+      }
+
+      const matchPercent = Math.max(60, Math.min(99, Math.round(score)));
+      return { score: Number(score.toFixed(1)), matchPercent, matchedSkill, reasons };
+    };
+  }, [rawWorkers, search, inferredCategory]);
 
   const workers = useMemo(() => {
     const query = search.trim().toLowerCase();
     return rawWorkers
       .filter(w => {
         const skillNames = (w.skills || []).map(s => s.category_name);
-        return (category === "All trades" || skillNames.includes(category))
-          && (!query || [w.full_name, w.bio, ...skillNames].join(" ").toLowerCase().includes(query))
-          && (!onlySaved || saved.includes(w.worker_id));
+        const matchesCategory = category === "All trades" || skillNames.includes(category);
+        const matchesInferredService = inferredCategory && skillNames.includes(inferredCategory);
+        const matchesText = !query
+          || [w.full_name, w.bio, ...skillNames].join(" ").toLowerCase().includes(query)
+          || Boolean(matchesInferredService);
+        return matchesCategory && matchesText && (!onlySaved || saved.includes(w.worker_id));
       })
       .sort((a, b) => sort === "price"
         ? Number(a.base_rate ?? Infinity) - Number(b.base_rate ?? Infinity)
         : sort === "name"
           ? a.full_name.localeCompare(b.full_name)
-          : ((b.ranking_score != null) - (a.ranking_score != null)) || (Number(b.ranking_score ?? 0) - Number(a.ranking_score ?? 0)));
-  }, [rawWorkers, search, category, sort, saved, onlySaved]);
+          : ((b.ranking_score != null) - (a.ranking_score != null))
+            || (inferredCategory
+              ? evaluateWorkerForService(b).score - evaluateWorkerForService(a).score
+              : Number(b.ranking_score ?? 0) - Number(a.ranking_score ?? 0)));
+  }, [rawWorkers, search, category, inferredCategory, sort, saved, onlySaved, evaluateWorkerForService]);
 
-  // Recommend the best verified, available worker for the client's selected job/search.
-  const recommendedWorker = useMemo(() => {
-    const query = search.trim().toLowerCase();
+  // Recommend the best verified, available worker (plus runner-up alternative) for the client's desired service.
+  const { recommendedWorker, recommendedEvaluation, runnerUpWorker } = useMemo(() => {
     const candidates = workers.filter(w =>
       w.verification_status === 'Verified'
       && Boolean(Number(w.is_available))
       && (w.skills || []).length > 0
       && Number(w.base_rate) > 0
     );
-    if (!candidates.length) return null;
-    const scoreForJob = (w) => {
-      let score = Number(w.ranking_score ?? 0);
-      const skillNames = (w.skills || []).map(s => (s.category_name || '').toLowerCase());
-      if (category !== "All trades" && skillNames.includes(category.toLowerCase())) score += 10;
-      if (query && skillNames.some(s => s.includes(query))) score += 8;
-      if (w.distance_km != null && w.operating_radius_km != null && Number(w.distance_km) <= Number(w.operating_radius_km)) score += 5;
-      if (w.subscription_plan === 'pro') score += 3;
-      return score;
+    if (!candidates.length) {
+      return { recommendedWorker: null, recommendedEvaluation: null, runnerUpWorker: null };
+    }
+    const ranked = candidates
+      .map(w => ({ worker: w, evalResult: evaluateWorkerForService(w) }))
+      .sort((a, b) =>
+        b.evalResult.score - a.evalResult.score
+        || Number(a.worker.base_rate ?? Infinity) - Number(b.worker.base_rate ?? Infinity)
+      );
+    return {
+      recommendedWorker: ranked[0].worker,
+      recommendedEvaluation: ranked[0].evalResult,
+      runnerUpWorker: ranked[1]?.worker || null,
     };
-    return [...candidates].sort((a, b) => scoreForJob(b) - scoreForJob(a) || Number(a.base_rate ?? Infinity) - Number(b.base_rate ?? Infinity))[0];
-  }, [workers, category, search]);
-  const recommendationTarget = category !== "All trades" ? category : search.trim() ? `"${search.trim()}"` : "your job";
+  }, [workers, evaluateWorkerForService]);
+  const recommendationTarget = category !== "All trades"
+    ? category
+    : inferredCategory
+      ? `${inferredCategory} (${search.trim()})`
+      : search.trim()
+        ? `"${search.trim()}"`
+        : "your job";
 
   // Show top 6 by default with a "Show More (+N)" button like the leaderboard design.
   const pagedWorkers = workers.slice(0, visibleCount);
@@ -193,21 +348,36 @@ export default function ClientDashboard() {
 
             {!loadingWorkers && !workerError && recommendedWorker && (
               <aside className="hc-recommend-card hc-lb-recommend" aria-label="Recommended worker">
-                <div className="hc-recommend-badge">★ Recommended best match for {recommendationTarget}</div>
+                <div className="hc-lb-recommend-top">
+                  <span className="hc-recommend-badge">★ Recommended best match for {recommendationTarget}</span>
+                  {recommendedEvaluation && <span className="hc-match-pct">{recommendedEvaluation.matchPercent}% Match</span>}
+                </div>
                 <div className="hc-lb-recommend-row">
                   <div className="hc-lb-recommend-info">
                     <strong>{recommendedWorker.full_name}</strong>
                     <small>
                       {(recommendedWorker.skills || []).map(s => s.category_name).join(" · ")}
-                      {recommendedWorker.distance_km != null ? ` · ${recommendedWorker.distance_km} km` : ""}
-                      {recommendedWorker.base_rate != null ? ` · ₱${Number(recommendedWorker.base_rate).toFixed(2)}` : ""}
+                      {` · Rank ${recommendedWorker.ranking_score}/100`}
                     </small>
+                    {recommendedEvaluation?.reasons?.length > 0 && (
+                      <div className="hc-recommend-reasons" aria-label="Recommendation reasons">
+                        {recommendedEvaluation.reasons.map(reason => (
+                          <span key={reason} className="hc-reason-chip">✓ {reason}</span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   <div className="hc-lb-recommend-actions">
                     <button type="button" className="hc-outline" onClick={() => setProfileWorker(recommendedWorker)}>View</button>
                     <button type="button" className="hc-book" onClick={() => setBookingWorker(recommendedWorker)}>Book</button>
                   </div>
                 </div>
+                {runnerUpWorker && (
+                  <div className="hc-recommend-runnerup">
+                    <span>Alternative match: <strong>{runnerUpWorker.full_name}</strong> ({runnerUpWorker.base_rate != null ? `₱${Number(runnerUpWorker.base_rate).toFixed(0)}` : 'Rate not set'}{runnerUpWorker.distance_km != null ? ` · ${runnerUpWorker.distance_km} km` : ''})</span>
+                    <button type="button" className="hc-worker-name" onClick={() => setProfileWorker(runnerUpWorker)}>Compare →</button>
+                  </div>
+                )}
               </aside>
             )}
 
@@ -280,7 +450,7 @@ export default function ClientDashboard() {
       </main>
       {confirmation}
       {profileWorker && <WorkerProfileModal worker={profileWorker} isSaved={saved.includes(profileWorker.worker_id)} onToggleSave={() => toggleSaved(profileWorker.worker_id)} onClose={() => setProfileWorker(null)} onBook={worker => {setProfileWorker(null);setBookingWorker(worker);}} />}
-      {bookingWorker && <ClientBookingDialog worker={bookingWorker} onClose={() => setBookingWorker(null)} onBooked={() => {setBookingWorker(null);navigate('/client/requests');}} />}
+      {bookingWorker && <ClientBookingDialog worker={bookingWorker} preferredCategory={inferredCategory || category} initialDescription={search.trim()} onClose={() => setBookingWorker(null)} onBooked={() => {setBookingWorker(null);navigate('/client/requests');}} />}
       <nav className="hc-mobile-nav" aria-label="Client navigation"><button aria-current={currentSection === 'Find workers' ? 'page' : undefined} onClick={()=>chooseNav("Find workers")}>⌖<span>Find workers</span></button><button aria-current={currentSection === 'My requests' ? 'page' : undefined} onClick={()=>chooseNav("My requests")}>▤<span>Requests</span></button><button aria-current={currentSection === 'Messages' ? 'page' : undefined} onClick={()=>chooseNav("Messages")}>◉<span>Messages</span></button><button aria-label="More navigation options" aria-expanded={menuOpen} aria-current={!['Find workers', 'My requests', 'Messages'].includes(currentSection) ? 'page' : undefined} onClick={()=>setMenuOpen(v=>!v)}>☰<span>More</span></button></nav>
     </div>
   );

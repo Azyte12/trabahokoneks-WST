@@ -60,17 +60,26 @@ test('unverified Workers cannot be booked and technical database copy is absent'
   expect(screen.queryByText(/live profile status/i)).not.toBeInTheDocument();
 });
 
-test('recommends the best verified available worker for a selected job category', async () => {
+test('recommends the best verified available worker for a selected job category and natural-language service query', async () => {
   useParams.mockReturnValue({section:'dashboard'});
   api.get.mockImplementation(url=>Promise.resolve({data:url.includes('saved-workers')?{worker_ids:[]}:{data:[
-    {worker_id:21,full_name:'Ramon Plumber',verification_status:'Verified',is_available:true,base_rate:450,ranking_score:82.5,starting_rank_applied:true,distance_km:1.4,operating_radius_km:10,skills:[{category_id:2,category_name:'Plumbing'}]},
-    {worker_id:22,full_name:'Ben Electrician',verification_status:'Verified',is_available:true,base_rate:500,ranking_score:88.0,starting_rank_applied:false,distance_km:2.0,operating_radius_km:10,skills:[{category_id:1,category_name:'Electrical'}]}
+    {worker_id:21,full_name:'Ramon Plumber',verification_status:'Verified',is_available:true,base_rate:450,ranking_score:82.5,starting_rank_applied:false,distance_km:1.4,operating_radius_km:10,skills:[{category_id:2,category_name:'Plumbing',completed_jobs:6,rating_avg:4.9,years_experience:5}]},
+    {worker_id:22,full_name:'Ben Electrician',verification_status:'Verified',is_available:true,base_rate:500,ranking_score:88.0,starting_rank_applied:false,distance_km:2.0,operating_radius_km:10,skills:[{category_id:1,category_name:'Electrical',completed_jobs:8,rating_avg:5.0,years_experience:6},{category_id:2,category_name:'Plumbing',completed_jobs:0,rating_avg:null,years_experience:0}]}
   ],total:2}}));
   render(<ClientDashboard />);
   const recommendBox = await screen.findByLabelText('Recommended worker');
   expect(within(recommendBox).getByText('Ben Electrician')).toBeInTheDocument();
+
+  // Clicking Plumbing recommends Ramon Plumber because of his 6 completed Plumbing jobs & 4.9 Plumbing rating, even though Ben has a higher overall ranking_score from Electrical!
   fireEvent.click(screen.getByRole('button', { name: 'Plumbing' }));
   expect(within(screen.getByLabelText('Recommended worker')).getByText(/Recommended best match for Plumbing/)).toBeInTheDocument();
+  expect(within(screen.getByLabelText('Recommended worker')).getByText('Ramon Plumber')).toBeInTheDocument();
+  expect(within(screen.getByLabelText('Recommended worker')).getByText(/6 completed Plumbing jobs/)).toBeInTheDocument();
+
+  // Reset to All trades and type a natural-language plumbing issue ("leaking faucet")
+  fireEvent.click(screen.getByRole('button', { name: 'All trades' }));
+  fireEvent.change(screen.getByLabelText('Search workers by name or service'), { target: { value: 'leaking faucet' } });
+  expect(within(screen.getByLabelText('Recommended worker')).getByText(/Recommended best match for Plumbing \(leaking faucet\)/)).toBeInTheDocument();
   expect(within(screen.getByLabelText('Recommended worker')).getByText('Ramon Plumber')).toBeInTheDocument();
 });
 
