@@ -41,4 +41,5 @@ test('worker portal uses a compact 4-item mobile navbar and categorized menu dra
   fireEvent.click(moreBtn);
   expect(moreBtn).toHaveAttribute('aria-expanded', 'true');
   expect(container.querySelector('.hp-side')).toHaveClass('hp-side-open');
+  expect(screen.getAllByRole('button', { name: /log out/i })).toHaveLength(1);
 });
