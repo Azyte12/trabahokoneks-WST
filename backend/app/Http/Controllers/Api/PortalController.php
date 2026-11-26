@@ -52,7 +52,15 @@ class PortalController extends Controller
         $jobs = DB::table('service_requests as sr');
         if ($user->role === 'worker') {
             $worker = $user->workerProfile()->firstOrCreate([], ['verification_status' => 'Pending', 'is_available' => false]);
-            $jobs->where('sr.worker_id', $worker->worker_id);
+            $skillIds = DB::table('worker_skills')->where('worker_id', $worker->worker_id)->pluck('category_id')->all();
+            $jobs->where(function ($q) use ($worker, $skillIds): void {
+                $q->where('sr.worker_id', $worker->worker_id);
+                if ($skillIds !== []) {
+                    $q->orWhere(function ($open) use ($skillIds): void {
+                        $open->whereNull('sr.worker_id')->where('sr.status', 'Pending')->whereIn('sr.category_id', $skillIds);
+                    });
+                }
+            });
         } elseif ($user->role === 'client') {
             $jobs->where('sr.client_id', $user->clientProfile()->value('client_id'));
         } else {
@@ -128,8 +136,8 @@ class PortalController extends Controller
                 ->select('p.*', 'sr.status as request_status')->orderByDesc('p.payment_id'),
             'reports' => DB::table('reports as r')->join('users as u', 'u.user_id', '=', 'r.reported_by')->select('r.*', 'u.full_name as reporter_name')->orderByDesc('r.report_id'),
             'jobs' => DB::table('service_requests as sr')->join('client_profiles as cp', 'cp.client_id', '=', 'sr.client_id')
-                ->join('users as cu', 'cu.user_id', '=', 'cp.user_id')->join('worker_profiles as wp', 'wp.worker_id', '=', 'sr.worker_id')
-                ->join('users as wu', 'wu.user_id', '=', 'wp.user_id')->select('sr.*', 'cu.full_name as client_name', 'wu.full_name as worker_name')->orderByDesc('sr.request_id'),
+                ->join('users as cu', 'cu.user_id', '=', 'cp.user_id')->leftJoin('worker_profiles as wp', 'wp.worker_id', '=', 'sr.worker_id')
+                ->leftJoin('users as wu', 'wu.user_id', '=', 'wp.user_id')->select('sr.*', 'cu.full_name as client_name', DB::raw("COALESCE(wu.full_name, 'Open job post') as worker_name"))->orderByDesc('sr.request_id'),
             default => abort(404),
         };
 

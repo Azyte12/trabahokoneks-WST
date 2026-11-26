@@ -19,14 +19,21 @@ class QuotationController extends Controller
         DB::transaction(function () use ($request, $requestId, $data): void {
             $job = DB::table('service_requests')->where('request_id', $requestId)->lockForUpdate()->first();
             abort_unless($job, 404);
-            $worker = DB::table('worker_profiles')->where('worker_id', $job->worker_id)->first();
-            abort_unless((int) $worker->user_id === (int) $request->user()->user_id, 403);
+            $worker = DB::table('worker_profiles')->where('user_id', $request->user()->user_id)->first();
+            abort_unless($worker, 403);
+            if ($job->worker_id === null) {
+                $qualified = DB::table('worker_skills')->where('worker_id', $worker->worker_id)->where('category_id', $job->category_id)->exists();
+                abort_unless($qualified && $worker->verification_status === 'Verified', 403, 'Only verified workers offering this service can quote an open job post.');
+            } else {
+                abort_unless((int) $job->worker_id === (int) $worker->worker_id, 403);
+            }
             abort_unless(in_array($job->status, ['Pending', 'Accepted'], true), 422, 'Quotes can only be changed before work starts.');
             if (array_key_exists('expected_quote_version', $data) && (int) $job->quote_version !== (int) $data['expected_quote_version']) {
                 throw ValidationException::withMessages(['expected_quote_version' => 'This quote has changed. Refresh and review it before sending another proposal.']);
             }
             abort_if(DB::table('payments')->where('request_id', $requestId)->exists(), 409, 'A payment already exists for this booking.');
             DB::table('service_requests')->where('request_id', $requestId)->update([
+                'worker_id' => $job->worker_id ?? $worker->worker_id,
                 'quoted_amount' => $data['quoted_amount'], 'quote_notes' => $data['quote_notes'],
                 'quote_status' => 'Proposed', 'quote_version' => $job->quote_version + 1, 'quote_accepted_at' => null, 'updated_at' => now(),
             ]);

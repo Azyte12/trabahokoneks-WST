@@ -2,6 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import api from '../api/axios';
 import PortalModal from './PortalModal';
+import ClientPostJobDialog from './ClientPostJobDialog';
 import {StatusBadge} from './AdminVerificationPanel';
 import useConfirmation from './useConfirmation';
 import { SkeletonTableRows } from './LoadingSkeleton';
@@ -11,6 +12,7 @@ const errorText=e=>e.response?.data?.errors?Object.values(e.response.data.errors
 export default function ClientRequestsPanel(){
   const navigate=useNavigate(),[data,setData]=useState(null),[page,setPage]=useState(1),[busy,setBusy]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [selected,setSelected]=useState(null),[rating,setRating]=useState(5),[comment,setComment]=useState('');const version=useRef(0);
+  const [postingJob,setPostingJob]=useState(false);
   const [saving,setSaving]=useState(false);
   const {confirm,confirmation}=useConfirmation();
   const load=useCallback(async({background=false,signal}={})=>{
@@ -28,8 +30,9 @@ export default function ClientRequestsPanel(){
     try{const response=await api.post(`/api/client/requests/${selected.request_id}/${action}`,payload);setNotice(response.data.message);setSelected(null);await load();}
     catch(e){setError(errorText(e));}finally{setBusy(false);setSaving(false);}
   }
-  return <section className="ho-panel"><div className="ho-toolbar"><h2>My requests</h2><div className="ho-actions"><button className="ho-button-secondary" disabled={busy} onClick={()=>load()}>Refresh</button><button onClick={()=>navigate('/client/dashboard')}>Find a Worker</button></div></div>
+  return <section className="ho-panel"><div className="ho-toolbar"><h2>My requests</h2><div className="ho-actions"><button className="ho-button-secondary" disabled={busy} onClick={()=>load()}>Refresh</button><button type="button" className="ho-button-secondary" onClick={()=>setPostingJob(true)}>+ Post a job request</button><button onClick={()=>navigate('/client/dashboard')}>Find a Worker</button></div></div>
     {confirmation}
+    {postingJob&&<ClientPostJobDialog onClose={()=>setPostingJob(false)} onPosted={res=>{setPostingJob(false);setNotice(res?.message||'Job request posted!');load();}}/>}
     {error&&!selected&&<p role="alert" className="ho-error">{error}</p>}{notice&&<p role="status" className="ho-success">{notice}</p>}
     <div className="ho-table-wrap" aria-busy={busy}><table className="ho-data-table"><caption className="ho-sr-only">Client service requests</caption><thead><tr><th scope="col">Request</th><th scope="col">Worker</th><th scope="col">Service</th><th scope="col">Schedule</th><th scope="col">Amount</th><th scope="col">Quote</th><th scope="col">Status</th><th scope="col" className="ho-cell-actions">Action</th></tr></thead><tbody>
       {(data?.data||[]).map(row=><tr key={row.request_id}><td>#{row.request_id}</td><td><strong>{row.worker_name}</strong></td><td>{row.category_name}</td><td>{new Date(row.scheduled_date).toLocaleString()}</td><td>{money(row.total_amount)}{!['Legacy','Accepted'].includes(row.quote_status)&&<small>Estimate</small>}</td><td>{row.quote_status==='Legacy'?'—':row.quote_status}</td><td><StatusBadge value={row.status}/></td><td className="ho-cell-actions"><button className="ho-button-secondary" disabled={busy} aria-label={`View request ${row.request_id}`} onClick={()=>{setSelected(row);setRating(5);setComment('');setError('');}}>View</button></td></tr>)}

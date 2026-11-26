@@ -253,4 +253,108 @@ class WorkerOnboardingTest extends TestCase
             ->assertJsonPath('summary.pro_clients', 1)
             ->assertJsonPath('summary.total_revenue', 1189);
     }
+
+    public function test_client_can_post_open_job_request_which_notifies_only_workers_offering_that_service_and_worker_can_claim_it(): void
+    {
+        $client = User::factory()->create(['role' => 'client', 'full_name' => 'Maria Client']);
+        $client->clientProfile()->create();
+
+        $plumbing = SkillCategory::factory()->create(['category_name' => 'Plumbing', 'is_active' => true]);
+        $electrical = SkillCategory::factory()->create(['category_name' => 'Electrical Repair', 'is_active' => true]);
+
+        $plumber1 = User::factory()->create(['role' => 'worker', 'full_name' => 'Ramon Plumber']);
+        $plumber1Profile = $plumber1->workerProfile()->create([
+            'verification_status' => 'Verified',
+            'is_available' => true,
+            'base_rate' => 450,
+            'bio' => 'Licensed plumber',
+        ]);
+        $plumber1Profile->skillCategories()->attach($plumbing->category_id);
+
+        $plumber2 = User::factory()->create(['role' => 'worker', 'full_name' => 'Carlo Plumber']);
+        $plumber2Profile = $plumber2->workerProfile()->create([
+            'verification_status' => 'Verified',
+            'is_available' => false,
+            'base_rate' => 500,
+            'bio' => 'Residential plumber',
+        ]);
+        $plumber2Profile->skillCategories()->attach($plumbing->category_id);
+
+        $electrician = User::factory()->create(['role' => 'worker', 'full_name' => 'Ben Electrician']);
+        $electricianProfile = $electrician->workerProfile()->create([
+            'verification_status' => 'Verified',
+            'is_available' => true,
+            'base_rate' => 600,
+            'bio' => 'Master electrician',
+        ]);
+        $electricianProfile->skillCategories()->attach($electrical->category_id);
+
+        // Client posts an open Plumbing job request without picking a specific worker_id.
+        $response = $this->actingAs($client)->postJson('/api/client/requests', [
+            'category_id' => $plumbing->category_id,
+            'job_description' => 'Fix leaking kitchen sink pipe in Barangay Poblacion',
+            'service_address' => 'Poblacion, Bongabong, Oriental Mindoro',
+            'scheduled_date' => now()->addDays(2)->toIso8601String(),
+            'budget_amount' => 550,
+        ])->assertCreated()
+            ->assertJsonPath('notified_workers_count', 2)
+            ->assertJsonPath('category_name', 'Plumbing');
+
+        $requestId = $response->json('request_id');
+        $this->assertDatabaseHas('service_requests', [
+            'request_id' => $requestId,
+            'worker_id' => null,
+            'category_id' => $plumbing->category_id,
+            'total_amount' => 550,
+            'status' => 'Pending',
+        ]);
+
+        // Both verified plumbers received a job_post notification; the electrician did NOT.
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $plumber1->user_id,
+            'notification_type' => 'job_post',
+            'related_request_id' => $requestId,
+        ]);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $plumber2->user_id,
+            'notification_type' => 'job_post',
+            'related_request_id' => $requestId,
+        ]);
+        $this->assertDatabaseMissing('notifications', [
+            'user_id' => $electrician->user_id,
+            'related_request_id' => $requestId,
+        ]);
+
+        // Plumbers see the open job post in their Job requests feed; the electrician does not.
+        $this->actingAs($plumber1)->getJson('/api/worker/requests?view=requests')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.request_id', $requestId)
+            ->assertJsonPath('data.0.is_open_post', true);
+
+        $this->actingAs($electrician)->getJson('/api/worker/requests?view=requests')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        // Electrician cannot claim a Plumbing open job post.
+        $this->actingAs($electrician)->patchJson('/api/worker/requests/'.$requestId.'/status', [
+            'status' => 'Accepted',
+        ])->assertForbidden();
+
+        // Plumber 1 accepts/claims the open job request.
+        $this->actingAs($plumber1)->patchJson('/api/worker/requests/'.$requestId.'/status', [
+            'status' => 'Accepted',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('service_requests', [
+            'request_id' => $requestId,
+            'worker_id' => $plumber1Profile->worker_id,
+            'status' => 'Accepted',
+        ]);
+
+        // Plumber 2 no longer sees the claimed job in their pending requests.
+        $this->actingAs($plumber2)->getJson('/api/worker/requests?view=requests')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
 }

@@ -85,7 +85,7 @@ class AdminManagementController extends Controller
             DB::table('service_request_status_logs')->insert(['request_id' => $requestId, 'changed_by' => $request->user()->user_id,
                 'old_status' => $job->status, 'new_status' => 'Cancelled', 'remarks' => $data['reason'], 'created_at' => now()]);
             $this->audit($request, 'booking_cancellation', 'service_request', $requestId, $data['reason']);
-            foreach ([DB::table('client_profiles')->where('client_id', $job->client_id)->value('user_id'), DB::table('worker_profiles')->where('worker_id', $job->worker_id)->value('user_id')] as $userId) {
+            foreach (array_filter([DB::table('client_profiles')->where('client_id', $job->client_id)->value('user_id'), $job->worker_id ? DB::table('worker_profiles')->where('worker_id', $job->worker_id)->value('user_id') : null]) as $userId) {
                 Notification::create(['user_id' => $userId, 'notification_type' => 'request_status', 'title' => 'Booking cancelled by Admin',
                     'message' => 'Request #'.$requestId.': '.$data['reason'], 'related_request_id' => $requestId]);
             }

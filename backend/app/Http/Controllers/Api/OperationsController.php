@@ -6,14 +6,28 @@ use App\Http\Controllers\Controller;
 use App\Models\Notification;
 use App\Models\WorkerProfile;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class OperationsController extends Controller
 {
+    public static function ensureOpenJobRequestsSchema(): void
+    {
+        try {
+            Schema::table('service_requests', function (Blueprint $table): void {
+                $table->unsignedBigInteger('worker_id')->nullable()->change();
+            });
+        } catch (\Throwable) {
+            // Column is already nullable or schema alteration is in progress.
+        }
+    }
+
     private function role(Request $request, string $expected): void
     {
         abort_unless($request->user() && $request->user()->role === $expected, 403, 'Forbidden for this role.');
@@ -42,15 +56,16 @@ class OperationsController extends Controller
         $clientId = $this->clientId($request);
 
         return DB::table('service_requests as sr')
-            ->join('worker_profiles as wp', 'wp.worker_id', '=', 'sr.worker_id')
-            ->join('users as u', 'u.user_id', '=', 'wp.user_id')
+            ->leftJoin('worker_profiles as wp', 'wp.worker_id', '=', 'sr.worker_id')
+            ->leftJoin('users as u', 'u.user_id', '=', 'wp.user_id')
             ->join('skill_categories as sc', 'sc.category_id', '=', 'sr.category_id')
             ->where('sr.client_id', $clientId)
             ->leftJoin('ratings_reviews as rr', 'rr.request_id', '=', 'sr.request_id')
-            ->select('sr.*', 'u.full_name as worker_name', 'sc.category_name', 'rr.rating_score as submitted_rating')
+            ->select('sr.*', DB::raw("COALESCE(u.full_name, 'Open job post (awaiting worker)') as worker_name"), 'sc.category_name', 'rr.rating_score as submitted_rating')
             ->orderByDesc('sr.created_at')->orderByDesc('sr.request_id')->paginate(10)
             ->through(function ($job) {
                 $job->scheduled_date = CarbonImmutable::parse($job->scheduled_date, 'UTC')->toIso8601String();
+                $job->is_open_post = $job->worker_id === null;
 
                 return $job;
             });
@@ -63,14 +78,14 @@ class OperationsController extends Controller
         $ownerColumn = $role === 'client' ? 'sr.client_id' : 'sr.worker_id';
         $ownerId = $role === 'client' ? $this->clientId($request) : $this->workerId($request);
         $job = DB::table('service_requests as sr')
-            ->join('worker_profiles as wp', 'wp.worker_id', '=', 'sr.worker_id')
-            ->join('users as worker', 'worker.user_id', '=', 'wp.user_id')
+            ->leftJoin('worker_profiles as wp', 'wp.worker_id', '=', 'sr.worker_id')
+            ->leftJoin('users as worker', 'worker.user_id', '=', 'wp.user_id')
             ->join('client_profiles as cp', 'cp.client_id', '=', 'sr.client_id')
             ->join('users as client', 'client.user_id', '=', 'cp.user_id')
             ->join('skill_categories as sc', 'sc.category_id', '=', 'sr.category_id')
             ->leftJoin('ratings_reviews as rr', 'rr.request_id', '=', 'sr.request_id')
             ->where('sr.request_id', $requestId)->where($ownerColumn, $ownerId)
-            ->select('sr.*', 'worker.full_name as worker_name', 'client.full_name as client_name',
+            ->select('sr.*', DB::raw("COALESCE(worker.full_name, 'Open job post (awaiting worker)') as worker_name"), 'client.full_name as client_name',
                 'sc.category_name', 'rr.rating_score as submitted_rating')->first();
         abort_unless($job, 404, 'Request not found.');
         $job->scheduled_date = CarbonImmutable::parse($job->scheduled_date, 'UTC')->toIso8601String();
@@ -80,19 +95,94 @@ class OperationsController extends Controller
 
     public function createRequest(Request $request)
     {
+        self::ensureOpenJobRequestsSchema();
         $clientId = $this->clientId($request);
         $data = $request->validate([
-            'worker_id' => ['required', 'integer', 'exists:worker_profiles,worker_id'],
+            'worker_id' => ['nullable', 'integer', 'exists:worker_profiles,worker_id'],
             'category_id' => ['required', 'integer', 'exists:skill_categories,category_id'],
             'job_description' => ['required', 'string', 'min:10', 'max:3000'],
             'service_address' => ['required', 'string', 'max:255'],
             'scheduled_date' => ['required', 'date', 'after:now'],
+            'budget_amount' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
         ]);
         if (! SubscriptionController::isPro($request->user()) && SubscriptionController::monthlyUsageCount($request->user()) >= SubscriptionController::FREE_MONTHLY_JOB_LIMIT) {
             throw ValidationException::withMessages([
                 'subscription_plan' => 'Free Plan limit reached ('.SubscriptionController::FREE_MONTHLY_JOB_LIMIT.' booking requests per month). Upgrade to the Pro Plan for unlimited bookings.',
             ]);
         }
+
+        $category = DB::table('skill_categories')->where('category_id', $data['category_id'])->where('is_active', true)->first();
+        if (! $category) {
+            throw ValidationException::withMessages(['category_id' => 'Please select an active service category.']);
+        }
+
+        // Mode A: Open job request posting (no specific worker selected — notifies all matching workers by service category)
+        if (empty($data['worker_id'])) {
+            $matchingWorkers = DB::table('worker_profiles as wp')
+                ->join('users as u', 'u.user_id', '=', 'wp.user_id')
+                ->join('worker_skills as ws', 'ws.worker_id', '=', 'wp.worker_id')
+                ->where('ws.category_id', $data['category_id'])
+                ->where('u.role', 'worker')
+                ->where('u.account_status', 'active')
+                ->where('wp.verification_status', 'Verified')
+                ->select('wp.worker_id', 'wp.user_id', 'wp.base_rate', 'wp.is_available')
+                ->get();
+
+            $defaultRate = (float) ($data['budget_amount'] ?? ($matchingWorkers->avg('base_rate') ?: 500));
+
+            [$id, $notifiedCount] = DB::transaction(function () use ($request, $clientId, $data, $category, $matchingWorkers, $defaultRate): array {
+                $scheduled = CarbonImmutable::parse($data['scheduled_date'])->utc();
+                $now = now();
+                $id = DB::table('service_requests')->insertGetId([
+                    'client_id' => $clientId,
+                    'worker_id' => null,
+                    'category_id' => $data['category_id'],
+                    'job_description' => $data['job_description'],
+                    'service_address' => $data['service_address'],
+                    'scheduled_date' => $scheduled->toDateTimeString(),
+                    'status' => 'Pending',
+                    'quote_status' => 'Awaiting quote',
+                    'total_amount' => round($defaultRate, 2),
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ], 'request_id');
+
+                DB::table('service_request_status_logs')->insert([
+                    'request_id' => $id,
+                    'changed_by' => $request->user()->user_id,
+                    'old_status' => null,
+                    'new_status' => 'Pending',
+                    'remarks' => 'Open job request posted for '.$category->category_name,
+                    'created_at' => $now,
+                ]);
+
+                $notified = 0;
+                $summary = Str::limit($data['job_description'], 90);
+                foreach ($matchingWorkers->unique('user_id') as $matchedWorker) {
+                    Notification::create([
+                        'user_id' => $matchedWorker->user_id,
+                        'notification_type' => 'job_post',
+                        'title' => 'New '.$category->category_name.' job request posted',
+                        'message' => 'A client in '.$data['service_address'].' posted a '.$category->category_name.' job (#'.$id.'): "'.$summary.'". Open Job requests to claim or quote it.',
+                        'related_request_id' => $id,
+                    ]);
+                    $notified++;
+                }
+
+                return [$id, $notified];
+            });
+
+            return response()->json([
+                'message' => $notifiedCount > 0
+                    ? 'Job request posted! Notified '.$notifiedCount.' verified '.$category->category_name.' '.($notifiedCount === 1 ? 'worker' : 'workers').'.'
+                    : 'Job request posted! Verified '.$category->category_name.' workers will see it in their job board.',
+                'request_id' => $id,
+                'notified_workers_count' => $notifiedCount,
+                'category_name' => $category->category_name,
+            ], 201);
+        }
+
+        // Mode B: Direct worker booking request
         $worker = DB::table('worker_profiles as wp')->join('users as u', 'u.user_id', '=', 'wp.user_id')
             ->where('wp.worker_id', $data['worker_id'])->where('u.role', 'worker')
             ->where('u.account_status', 'active')->where('wp.verification_status', 'Verified')
@@ -102,12 +192,11 @@ class OperationsController extends Controller
         }
         $qualified = DB::table('worker_skills')->where('worker_id', $data['worker_id'])
             ->where('category_id', $data['category_id'])->exists();
-        $qualified = $qualified && DB::table('skill_categories')->where('category_id', $data['category_id'])->where('is_active', true)->exists();
         if (! $qualified) {
             throw ValidationException::withMessages(['category_id' => 'The worker does not offer that skill.']);
         }
 
-        $id = DB::transaction(function () use ($request, $clientId, $data, $worker) {
+        $id = DB::transaction(function () use ($request, $clientId, $data, $worker, $category) {
             $worker = DB::table('worker_profiles')->where('worker_id', $data['worker_id'])->lockForUpdate()->first();
             if (! $worker || $worker->verification_status !== 'Verified' || ! $worker->is_available) {
                 throw ValidationException::withMessages(['worker_id' => 'Worker is no longer verified and available.']);
@@ -136,8 +225,8 @@ class OperationsController extends Controller
             ]);
             Notification::create([
                 'user_id' => DB::table('worker_profiles')->where('worker_id', $data['worker_id'])->value('user_id'),
-                'notification_type' => 'request', 'title' => 'New service request',
-                'message' => 'Request #'.$id.' is awaiting your response.', 'related_request_id' => $id,
+                'notification_type' => 'request', 'title' => 'New '.$category->category_name.' service request',
+                'message' => 'Request #'.$id.' ('.$category->category_name.') is awaiting your response.', 'related_request_id' => $id,
             ]);
 
             return $id;
@@ -156,22 +245,39 @@ class OperationsController extends Controller
     public function workerRequests(Request $request)
     {
         $workerId = $this->workerId($request);
+        $workerCategoryIds = DB::table('worker_skills')->where('worker_id', $workerId)->pluck('category_id')->all();
 
         $data = $request->validate(['view' => ['nullable', Rule::in(['requests', 'active'])]]);
         $query = DB::table('service_requests as sr')
             ->join('client_profiles as cp', 'cp.client_id', '=', 'sr.client_id')
             ->join('users as u', 'u.user_id', '=', 'cp.user_id')
             ->join('skill_categories as sc', 'sc.category_id', '=', 'sr.category_id')
-            ->where('sr.worker_id', $workerId)
             ->select('sr.*', 'u.full_name as client_name', 'sc.category_name');
         if (($data['view'] ?? null) === 'active') {
-            $query->whereIn('sr.status', ['Accepted', 'In Progress']);
+            $query->where('sr.worker_id', $workerId)->whereIn('sr.status', ['Accepted', 'In Progress']);
         } elseif (($data['view'] ?? null) === 'requests') {
-            $query->where('sr.status', 'Pending');
+            $query->where('sr.status', 'Pending')->where(function ($q) use ($workerId, $workerCategoryIds): void {
+                $q->where('sr.worker_id', $workerId);
+                if ($workerCategoryIds !== []) {
+                    $q->orWhere(function ($open) use ($workerCategoryIds): void {
+                        $open->whereNull('sr.worker_id')->whereIn('sr.category_id', $workerCategoryIds);
+                    });
+                }
+            });
+        } else {
+            $query->where(function ($q) use ($workerId, $workerCategoryIds): void {
+                $q->where('sr.worker_id', $workerId);
+                if ($workerCategoryIds !== []) {
+                    $q->orWhere(function ($open) use ($workerCategoryIds): void {
+                        $open->whereNull('sr.worker_id')->where('sr.status', 'Pending')->whereIn('sr.category_id', $workerCategoryIds);
+                    });
+                }
+            });
         }
 
         return $query->orderByDesc('sr.created_at')->orderByDesc('sr.request_id')->paginate(10)->through(function ($job) {
             $job->scheduled_date = CarbonImmutable::parse($job->scheduled_date, 'UTC')->toIso8601String();
+            $job->is_open_post = $job->worker_id === null;
 
             return $job;
         });
@@ -192,7 +298,13 @@ class OperationsController extends Controller
         return DB::transaction(function () use ($request, $id, $from, $to, $ownerColumn, $ownerId) {
             $current = DB::table('service_requests')->where('request_id', $id)->lockForUpdate()->first();
             abort_unless($current, 404, 'Request not found.');
-            abort_unless((int) $current->{$ownerColumn} === $ownerId, 403, 'Not your request.');
+            $isClaimingOpenPost = $ownerColumn === 'worker_id' && $current->worker_id === null && $to === 'Accepted';
+            if ($isClaimingOpenPost) {
+                $qualified = DB::table('worker_skills')->where('worker_id', $ownerId)->where('category_id', $current->category_id)->exists();
+                abort_unless($qualified, 403, 'You do not offer the service category required for this job post.');
+            } else {
+                abort_unless($current->{$ownerColumn} !== null && (int) $current->{$ownerColumn} === $ownerId, 403, 'Not your request.');
+            }
             if (! in_array($current->status, $from, true)) {
                 throw ValidationException::withMessages(['status' => 'Invalid transition from '.$current->status.' to '.$to]);
             }
@@ -202,15 +314,18 @@ class OperationsController extends Controller
                         'subscription_plan' => 'Free Plan limit reached ('.SubscriptionController::FREE_MONTHLY_JOB_LIMIT.' accepted jobs per month). Upgrade to the Pro Plan to accept unlimited jobs.',
                     ]);
                 }
-                $worker = DB::table('worker_profiles')->where('worker_id', $current->worker_id)->lockForUpdate()->first();
+                $worker = DB::table('worker_profiles')->where('worker_id', $ownerId)->lockForUpdate()->first();
                 abort_unless($worker && $worker->verification_status === 'Verified', 422, 'Admin verification is required to accept requests.');
-                abort_if(DB::table('service_requests')->where('worker_id', $current->worker_id)->where('request_id', '!=', $id)
+                abort_if(DB::table('service_requests')->where('worker_id', $ownerId)->where('request_id', '!=', $id)
                     ->whereIn('status', ['Accepted', 'In Progress'])->where('scheduled_date', $current->scheduled_date)->exists(), 422, 'You already have a booking at that time.');
             }
             if (in_array($to, ['In Progress', 'Completed'], true) && ! in_array($current->quote_status, ['Legacy', 'Accepted'], true)) {
                 throw ValidationException::withMessages(['status' => 'The Client must accept your quote before work starts.']);
             }
             $fields = ['status' => $to, 'updated_at' => now()];
+            if ($isClaimingOpenPost) {
+                $fields['worker_id'] = $ownerId;
+            }
             if ($to === 'Completed') {
                 $fields['completed_at'] = now();
             }
@@ -221,9 +336,11 @@ class OperationsController extends Controller
             ]);
             $recipient = $ownerColumn === 'worker_id'
                 ? DB::table('client_profiles')->where('client_id', $current->client_id)->value('user_id')
-                : DB::table('worker_profiles')->where('worker_id', $current->worker_id)->value('user_id');
-            Notification::create(['user_id' => $recipient, 'notification_type' => 'request_status',
-                'title' => 'Service request updated', 'message' => 'Request #'.$id.' is now '.$to.'.', 'related_request_id' => $id]);
+                : ($current->worker_id ? DB::table('worker_profiles')->where('worker_id', $current->worker_id)->value('user_id') : null);
+            if ($recipient) {
+                Notification::create(['user_id' => $recipient, 'notification_type' => 'request_status',
+                    'title' => 'Service request updated', 'message' => 'Request #'.$id.' is now '.$to.'.', 'related_request_id' => $id]);
+            }
 
             return response()->json(['message' => 'Request updated', 'status' => $to]);
         });

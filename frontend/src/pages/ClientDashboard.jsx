@@ -6,6 +6,7 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import ClientCheckoutPanel from "../components/ClientCheckoutPanel";
 import ClientBookingDialog from '../components/ClientBookingDialog';
+import ClientPostJobDialog from '../components/ClientPostJobDialog';
 import SubscriptionPlanPanel from '../components/SubscriptionPlanPanel';
 import api from "../api/axios";
 import WorkerMap from "../components/WorkerMap";
@@ -69,6 +70,7 @@ export default function ClientDashboard() {
   const [notice, setNotice] = useState("");
   const [rawWorkers, setRawWorkers] = useState([]);
   const [bookingWorker, setBookingWorker] = useState(null);
+  const [postingJob, setPostingJob] = useState(false);
   const [profileWorker, setProfileWorker] = useState(null);
   const {confirm, confirmation} = useConfirmation();
   const [loadingWorkers, setLoadingWorkers] = useState(true);
@@ -317,7 +319,7 @@ export default function ClientDashboard() {
         currentSection === "Subscription plan" ? <SubscriptionPlanPanel role="client" /> :
           <OperationsPanel role="client" section={currentSection === "My requests" ? "My Requests" : currentSection} />
       ) : <>
-        <div className="hc-intro"><div><span className="hc-eyebrow">LOCAL SERVICE PROVIDERS</span><h1>{onlySaved ? "Your saved workers" : "Find the right worker nearby"}</h1><p>Browse worker profiles, skills and base rates from Hanaply.</p></div><button className="hc-outline hc-saved-desktop" onClick={() => chooseNav(onlySaved ? "Find workers" : "Saved workers")}>{onlySaved ? "← All workers" : `♡ Saved workers (${saved.length})`}</button></div>
+        <div className="hc-intro"><div><span className="hc-eyebrow">LOCAL SERVICE PROVIDERS</span><h1>{onlySaved ? "Your saved workers" : "Find the right worker nearby"}</h1><p>Browse worker profiles, skills and base rates from Hanaply, or post a job request to notify matching workers.</p></div><div className="hc-intro-actions"><button type="button" className="hc-post-job-btn" onClick={() => setPostingJob(true)}>+ Post a job request</button><button className="hc-outline hc-saved-desktop" onClick={() => chooseNav(onlySaved ? "Find workers" : "Saved workers")}>{onlySaved ? "← All workers" : `♡ Saved workers (${saved.length})`}</button></div></div>
         <div className="hc-search-panel">
           <div className="hc-location-input"><small>YOUR LOCATION</small><strong>📍 Bongabong, Oriental Mindoro</strong></div>
           <label className="hc-search-box"><span aria-hidden="true">⌕</span><input value={search} onChange={e => setSearch(e.target.value)} placeholder="What do you need help with?" aria-label="Search workers by name or service" />{search && <button onClick={() => setSearch("")} aria-label="Clear search">×</button>}</label>
@@ -451,6 +453,7 @@ export default function ClientDashboard() {
       {confirmation}
       {profileWorker && <WorkerProfileModal worker={profileWorker} isSaved={saved.includes(profileWorker.worker_id)} onToggleSave={() => toggleSaved(profileWorker.worker_id)} onClose={() => setProfileWorker(null)} onBook={worker => {setProfileWorker(null);setBookingWorker(worker);}} />}
       {bookingWorker && <ClientBookingDialog worker={bookingWorker} preferredCategory={inferredCategory || category} initialDescription={search.trim()} onClose={() => setBookingWorker(null)} onBooked={() => {setBookingWorker(null);navigate('/client/requests');}} />}
+      {postingJob && <ClientPostJobDialog categories={categories} workers={rawWorkers} preferredCategory={inferredCategory || category} initialDescription={search.trim()} onClose={() => setPostingJob(false)} onPosted={(res) => {setPostingJob(false);setNotice(res?.message || 'Job request posted!');navigate('/client/requests');}} />}
       <nav className="hc-mobile-nav" aria-label="Client navigation"><button aria-current={currentSection === 'Find workers' ? 'page' : undefined} onClick={()=>chooseNav("Find workers")}>⌖<span>Find workers</span></button><button aria-current={currentSection === 'My requests' ? 'page' : undefined} onClick={()=>chooseNav("My requests")}>▤<span>Requests</span></button><button aria-current={currentSection === 'Messages' ? 'page' : undefined} onClick={()=>chooseNav("Messages")}>◉<span>Messages</span></button><button aria-label="More navigation options" aria-expanded={menuOpen} aria-current={!['Find workers', 'My requests', 'Messages'].includes(currentSection) ? 'page' : undefined} onClick={()=>setMenuOpen(v=>!v)}>☰<span>More</span></button></nav>
     </div>
   );

@@ -123,7 +123,10 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
       {rows.length===0 && !busy && <div className="ho-card ho-empty"><h3>{role==='worker' && section==='Job requests'?'No pending requests':role==='worker' && section==='Active jobs'?'No active jobs':'No records found'}</h3><p>{role==='worker' && section==='Job requests'?'New requests assigned to your account will appear here.':role==='worker' && section==='Active jobs'?'Accepted requests will appear here.':'There are no records on this page.'}</p></div>}
       {(preview?rows.slice(0,3):rows).map(j=><article key={j.request_id ?? j.worker_id ?? j.audit_id ?? j.log_id} className="ho-card">
           {role!=='admin' && <>
-            <h3>#{j.request_id} — {role==='client'?j.worker_name:j.client_name}</h3>
+            <div className="ho-row-head">
+              <h3>#{j.request_id} — {role==='client'?j.worker_name:j.client_name}</h3>
+              {j.is_open_post && <span className="ho-badge ho-badge-info">Open job post · Matches your {j.category_name} service</span>}
+            </div>
             <p>{requestDetail(j)}</p><p>{j.job_description}</p><strong>Status: {j.status}</strong>
             {j.quote_status && j.quote_status !== 'Legacy' && <div className="ho-quote"><p>Quote: <strong>{j.quote_status}</strong>{j.quoted_amount != null && ` · ${money(j.quoted_amount)}`}</p>{j.quote_notes && <p>{j.quote_notes}</p>}
               {role === 'client' && j.quote_status === 'Proposed' && ['Pending','Accepted'].includes(j.status) && <button disabled={busy} onClick={() => act('post', `/api/client/requests/${j.request_id}/quote/accept`, {quote_version:j.quote_version})}>Accept quote of {money(j.quoted_amount)}</button>}
@@ -140,7 +143,7 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
                 <button disabled={busy} onClick={()=>act('post',`/api/client/requests/${j.request_id}/review`,{rating_score:review[j.request_id]?.rating_score||5,review_comment:review[j.request_id]?.review_comment||''})}>Submit review</button>
               </>}
               {role==='client' && j.submitted_rating && <p>Your rating: {j.submitted_rating}/5</p>}
-              {role==='worker' && (j.status==='Pending' ? ['Accepted','Declined'] : j.status==='Accepted' ? ['In Progress'] : j.status==='In Progress' ? ['Completed']:[]).map(status=><button className={status==='Declined'?'ho-button-danger':''} disabled={busy || (status==='In Progress' && !['Legacy','Accepted'].includes(j.quote_status))} key={status} onClick={()=>act('patch',`/api/worker/requests/${j.request_id}/status`,{status})}>{status === 'Accepted' ? 'Accept request' : status === 'Declined' ? 'Decline request' : status === 'In Progress' ? 'Start work' : 'Complete job'}</button>)}
+              {role==='worker' && (j.status==='Pending' ? (j.is_open_post ? ['Accepted'] : ['Accepted','Declined']) : j.status==='Accepted' ? ['In Progress'] : j.status==='In Progress' ? ['Completed']:[]).map(status=><button className={status==='Declined'?'ho-button-danger':''} disabled={busy || (status==='In Progress' && !['Legacy','Accepted'].includes(j.quote_status))} key={status} onClick={()=>act('patch',`/api/worker/requests/${j.request_id}/status`,{status})}>{status === 'Accepted' ? 'Accept request' : status === 'Declined' ? 'Decline request' : status === 'In Progress' ? 'Start work' : 'Complete job'}</button>)}
             </div>
           </>}
           {role==='admin' && section==='Audit logs' && <>

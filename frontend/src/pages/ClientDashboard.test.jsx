@@ -107,3 +107,46 @@ test('Client subscription plan section displays Free vs Pro comparison and can u
   fireEvent.click(within(modal).getByRole('button', { name: /Pay ₱99\.00 & Activate Pro/ }));
   await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/subscription/upgrade', { billing_cycle: 'monthly', payment_method: 'GCash' }));
 });
+
+test('Client can post an open job request that notifies workers offering the selected service', async () => {
+  useParams.mockReturnValue({ section: 'dashboard' });
+  api.get.mockImplementation(url => Promise.resolve({
+    data: url.includes('saved-workers')
+      ? { worker_ids: [] }
+      : url.includes('client/address')
+        ? { location: { address_details: 'Purok 2', barangay: 'Poblacion', municipality: 'Bongabong', province: 'Oriental Mindoro' } }
+        : {
+            data: [
+              { worker_id: 21, full_name: 'Ramon Plumber', verification_status: 'Verified', is_available: true, base_rate: 450, ranking_score: 82.5, skills: [{ category_id: 2, category_name: 'Plumbing' }] },
+              { worker_id: 22, full_name: 'Carlo Plumber', verification_status: 'Verified', is_available: true, base_rate: 500, ranking_score: 80.0, skills: [{ category_id: 2, category_name: 'Plumbing' }] },
+            ],
+            total: 2,
+          },
+  }));
+  api.post.mockResolvedValue({
+    data: {
+      message: 'Job request posted! Notified 2 verified Plumbing workers.',
+      request_id: 99,
+      notified_workers_count: 2,
+      category_name: 'Plumbing',
+    },
+  });
+
+  render(<ClientDashboard />);
+  const postBtn = await screen.findByRole('button', { name: '+ Post a job request' });
+  fireEvent.click(postBtn);
+
+  const dialog = await screen.findByRole('dialog', { name: 'Post a job request' });
+  expect(within(dialog).getByText(/Service notification target: Plumbing \(2 verified workers will be notified\)/)).toBeInTheDocument();
+
+  fireEvent.change(within(dialog).getByLabelText('Preferred schedule'), { target: { value: '2026-12-15T09:00' } });
+  fireEvent.change(within(dialog).getByLabelText('Estimated budget (PHP, optional)'), { target: { value: '550' } });
+  fireEvent.change(within(dialog).getByLabelText('Job description'), { target: { value: 'Replace broken kitchen faucet and inspect sink trap' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Post job & notify workers' }));
+
+  await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/client/requests', expect.objectContaining({
+    category_id: 2,
+    budget_amount: 550,
+    job_description: 'Replace broken kitchen faucet and inspect sink trap',
+  })));
+});
