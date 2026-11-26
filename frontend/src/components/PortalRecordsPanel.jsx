@@ -4,13 +4,31 @@ import PortalModal from './PortalModal';
 import {StatusBadge} from './AdminVerificationPanel';
 import LoadingSkeleton from './LoadingSkeleton';
 
+function renderStars(count) {
+  const filled = Math.max(0, Math.min(5, Math.round(Number(count) || 0)));
+  return '★'.repeat(filled) + '☆'.repeat(5 - filled);
+}
+
+const dateLabel = value => {
+  if (!value) return 'Recently';
+  const parsed = new Date(String(value).includes('T') ? value : String(value).replace(' ', 'T') + 'Z');
+  return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' });
+};
+
 export default function PortalRecordsPanel({ section }) {
+  const isReviews = section === 'Reviews' || section === 'Reviews & ratings';
   const [data, setData] = useState(null), [jobs, setJobs] = useState(null), [page, setPage] = useState(1), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [notes, setNotes] = useState(''), [form, setForm] = useState({ request_id: '', report_category: 'Service issue', description: '' });
   const [busy,setBusy]=useState(false);
+  const [starFilter, setStarFilter] = useState(0);
   const [reviewTarget,setReviewTarget]=useState(null),[decision,setDecision]=useState('Under Review'),[jobsPage,setJobsPage]=useState(1);
-  const endpoint = { 'Reviews': '/api/worker/reviews', 'Payments': '/api/admin/records/payments', 'Client accounts': '/api/admin/records/clients', 'Rates & categories': '/api/admin/records/categories', 'Jobs & disputes': '/api/admin/records/reports', 'Support': '/api/reports' }[section];
-  const load = useCallback(async () => { const response = await api.get(endpoint, { params: { page } }); setData(response.data); if (section === 'Jobs & disputes') setJobs((await api.get('/api/admin/records/jobs', { params: { page:jobsPage } })).data); }, [endpoint, page, section,jobsPage]);
+  const endpoint = { 'Reviews': '/api/worker/reviews', 'Reviews & ratings': '/api/worker/reviews', 'Payments': '/api/admin/records/payments', 'Client accounts': '/api/admin/records/clients', 'Rates & categories': '/api/admin/records/categories', 'Jobs & disputes': '/api/admin/records/reports', 'Support': '/api/reports' }[section];
+  const load = useCallback(async () => {
+    const params = { page, ...(isReviews && starFilter > 0 ? { rating: starFilter } : {}) };
+    const response = await api.get(endpoint, { params });
+    setData(response.data);
+    if (section === 'Jobs & disputes') setJobs((await api.get('/api/admin/records/jobs', { params: { page:jobsPage } })).data);
+  }, [endpoint, page, section, jobsPage, isReviews, starFilter]);
   useEffect(() => { load().catch(e => setError(e.response?.data?.message || e.message)); }, [load]);
   async function submit(e) {
     e.preventDefault(); setError('');setBusy(true);
@@ -41,6 +59,181 @@ export default function PortalRecordsPanel({ section }) {
         <label>Review notes<textarea required minLength={5} maxLength={reviewTarget.kind==='report'?2000:1000} value={notes} onChange={event=>setNotes(event.target.value)}/></label><button disabled={busy||notes.trim().length<5}>{reviewTarget.kind==='report'?'Save report decision':'Confirm cancellation'}</button>
       </form></PortalModal>}
   </section>;
+  if (isReviews) {
+    const rows = data?.data || [];
+    const summary = data?.summary || null;
+    const totalReviews = summary?.total_reviews ?? data?.total ?? rows.length;
+    const avgRating = summary?.average_rating ?? (rows.length ? (rows.reduce((sum, r) => sum + Number(r.rating_score || 0), 0) / rows.length) : null);
+    const bayesianRating = summary?.bayesian_rating ?? avgRating;
+    const sentimentScore = summary?.sentiment_score ?? (avgRating ? Math.round((avgRating / 5) * 95) : 78);
+    const sentimentLabel = summary?.sentiment_label ?? 'Positive';
+    const distribution = summary?.rating_distribution || {
+      5: rows.filter(r => Number(r.rating_score) === 5).length,
+      4: rows.filter(r => Number(r.rating_score) === 4).length,
+      3: rows.filter(r => Number(r.rating_score) === 3).length,
+      2: rows.filter(r => Number(r.rating_score) === 2).length,
+      1: rows.filter(r => Number(r.rating_score) === 1).length,
+    };
+    const highlights = summary?.strength_highlights || [];
+    const categoryPosteriors = summary?.category_posteriors || [];
+
+    return (
+      <section className="ho-panel">
+        <div className="ho-toolbar">
+          <div>
+            <h2>Reviews &amp; ratings</h2>
+            <p className="ho-muted">Client feedback trains Hanaply’s AI worker recommendation engine to match you with future jobs in your best services.</p>
+          </div>
+          <button className="ho-button-secondary" disabled={busy} onClick={() => load()}>Refresh reviews</button>
+        </div>
+        {error && <p role="alert" className="ho-error">{error}</p>}
+        {!data && !error && <LoadingSkeleton label="Loading reviews & ratings…" />}
+
+        {data && (
+          <>
+            <div className="ho-rev-hero">
+              <div className="ho-rev-score-box">
+                <span className="ho-sub-card-eyebrow">OVERALL CLIENT RATING</span>
+                <div className="ho-rev-big-rating">
+                  <strong>{avgRating != null ? Number(avgRating).toFixed(1) : '—'}</strong>
+                  <div>
+                    <span className="ho-rev-stars" aria-hidden="true">{renderStars(avgRating || 5)}</span>
+                    <small>{totalReviews} verified client {totalReviews === 1 ? 'review' : 'reviews'}</small>
+                  </div>
+                </div>
+                <div className="ho-rev-ai-badges">
+                  <span className="ho-sub-tier-pill pro">🤖 AI Bayesian Score: {bayesianRating != null ? Number(bayesianRating).toFixed(2) : '4.20'} / 5.0</span>
+                  <span className="ho-sub-f2f-pill">Sentiment: {sentimentScore}% {sentimentLabel}</span>
+                </div>
+                {highlights.length > 0 && (
+                  <div className="ho-rev-highlights">
+                    <small>AI-detected feedback strengths:</small>
+                    <div className="ho-custom-tags">
+                      {highlights.map(tag => (
+                        <span key={tag} className="ho-custom-tag">✓ {tag}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="ho-rev-bars" aria-label="Star rating breakdown">
+                {[5, 4, 3, 2, 1].map(star => {
+                  const count = Number(distribution[star] ?? 0);
+                  const pct = totalReviews > 0 ? Math.round((count / totalReviews) * 100) : 0;
+                  const active = starFilter === star;
+                  return (
+                    <button
+                      key={star}
+                      type="button"
+                      className={`ho-rev-bar-row ${active ? 'active' : ''}`}
+                      onClick={() => { setStarFilter(active ? 0 : star); setPage(1); }}
+                    >
+                      <span className="ho-rev-bar-label">{star} ★</span>
+                      <div className="ho-rev-bar-track" aria-hidden="true">
+                        <div className="ho-rev-bar-fill" style={{ width: `${pct}%` }} />
+                      </div>
+                      <span className="ho-rev-bar-count">{count} ({pct}%)</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {categoryPosteriors.length > 0 && (
+              <div className="ho-rev-categories">
+                {categoryPosteriors.map(cat => (
+                  <div key={cat.category_id || cat.category_name} className="ho-rev-cat-pill">
+                    <strong>{cat.category_name}</strong>
+                    <span>★ {Number(cat.bayesian_rating).toFixed(2)} AI score · {cat.review_count} {cat.review_count === 1 ? 'review' : 'reviews'} · {cat.sentiment_score}% positive</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="ho-rev-filter-bar">
+              <span>Filter by rating:</span>
+              <div className="ho-sub-cycle-toggle" role="group" aria-label="Filter reviews by star rating">
+                <button type="button" className={starFilter === 0 ? 'active' : ''} onClick={() => { setStarFilter(0); setPage(1); }}>
+                  All ({totalReviews})
+                </button>
+                {[5, 4, 3, 2, 1].map(star => (
+                  <button
+                    key={star}
+                    type="button"
+                    className={starFilter === star ? 'active' : ''}
+                    onClick={() => { setStarFilter(star); setPage(1); }}
+                  >
+                    {star} ★ ({distribution[star] ?? 0})
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {rows.length === 0 ? (
+              <div className="ho-card ho-empty">
+                <h3>{starFilter > 0 ? `No ${starFilter}-star reviews found` : 'No client reviews yet'}</h3>
+                <p>
+                  {starFilter > 0
+                    ? 'Try switching back to All reviews to see your full feedback history.'
+                    : 'Completed service requests that clients rate and review will appear here and train your AI recommendation score.'}
+                </p>
+              </div>
+            ) : (
+              <div className="ho-rev-grid">
+                {rows.map((row, index) => {
+                  const initials = String(row.client_name || 'C')
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map(part => part[0]?.toUpperCase())
+                    .join('');
+                  const score = Number(row.rating_score || 5);
+                  return (
+                    <article className="ho-card ho-rev-card" key={row.review_id || index}>
+                      <div className="ho-rev-card-top">
+                        <div className="ho-rev-client">
+                          <span className="ho-rev-avatar" aria-hidden="true">{initials}</span>
+                          <div>
+                            <strong>{row.client_name}</strong>
+                            <small>{dateLabel(row.created_at)} · Request #{row.request_id}</small>
+                          </div>
+                        </div>
+                        <div className="ho-rev-rating-pill" aria-label={`${score} out of 5 stars`}>
+                          <span aria-hidden="true">{renderStars(score)}</span>
+                          <strong>{score}/5 · {row.client_name}</strong>
+                        </div>
+                      </div>
+
+                      {row.category_name && (
+                        <div className="ho-rev-job-meta">
+                          <span className="ho-badge ho-badge-info">{row.category_name}</span>
+                          {row.job_description && <small>{row.job_description}</small>}
+                        </div>
+                      )}
+
+                      <p className="ho-rev-comment">{row.review_comment || 'No comment provided.'}</p>
+
+                      <div className="ho-rev-card-foot">
+                        <small>Request #{row.request_id}</small>
+                        <small className="ho-rev-ai-tag">✓ Included in AI recommendation training</small>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+
+            <nav className="ho-pagination" aria-label="Records pagination">
+              <button className="ho-button-secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
+              <span>Page {page}</span>
+              <button className="ho-button-secondary" disabled={!data?.next_page_url} onClick={() => setPage(page + 1)}>Next</button>
+            </nav>
+          </>
+        )}
+      </section>
+    );
+  }
   return <section className="ho-panel"><h2>{section}</h2>{error && <p role="alert" className="ho-error">{error}</p>}{notice && <p role="status">{notice}</p>}
     {!data&&!error&&<LoadingSkeleton label={`Loading ${section.toLowerCase()}…`} />}
     {section === 'Support' && <form className="ho-card ho-form" onSubmit={submit}><h3>Report a booking issue</h3>

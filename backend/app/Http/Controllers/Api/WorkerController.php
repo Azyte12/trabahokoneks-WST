@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\WorkerMlRecommender;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -91,7 +92,26 @@ class WorkerController extends Controller
             ->select('worker_id', 'document_type')
             ->get()->groupBy('worker_id');
 
-        $data = $workers->map(function ($w) use ($request, $skills, $categoryStats, $approvedDocuments, $originLat, $originLng,
+        $workerReviews = DB::table('ratings_reviews as rr')
+            ->join('service_requests as sr', 'sr.request_id', '=', 'rr.request_id')
+            ->join('skill_categories as sc', 'sc.category_id', '=', 'sr.category_id')
+            ->whereIn('rr.worker_id', $ids)
+            ->select(
+                'rr.worker_id',
+                'rr.rating_score',
+                'rr.review_comment',
+                'rr.created_at',
+                'sr.category_id',
+                'sr.job_description',
+                'sc.category_name'
+            )
+            ->orderByDesc('rr.review_id')
+            ->get()
+            ->groupBy('worker_id');
+
+        $globalPriorMean = (float) (DB::table('ratings_reviews')->avg('rating_score') ?: 4.35);
+
+        $data = $workers->map(function ($w) use ($request, $skills, $categoryStats, $approvedDocuments, $workerReviews, $globalPriorMean, $originLat, $originLng,
             $ratingWeight, $distanceWeight, $jobsWeight, $experienceWeight, $weightTotal) {
             $w->skills = $skills->get($w->worker_id, collect())->map(function ($skill) use ($w, $categoryStats) {
                 $stat = $categoryStats->get($w->worker_id.':'.$skill->category_id);
@@ -127,9 +147,14 @@ class WorkerController extends Controller
                 $w->background_check_score = null;
                 $w->starting_rank_applied = false;
                 $w->ranking_score = null;
+                $w->ml_profile = null;
 
                 return $w;
             }
+
+            // Train ML recommendation profile from historical client reviews, feedback sentiment, and job history.
+            $reviewsForWorker = $workerReviews->get($w->worker_id, collect());
+            $w->ml_profile = WorkerMlRecommender::trainWorkerProfile($reviewsForWorker, $globalPriorMean);
 
             // Background check score (65–100) gives newly verified workers a fair starting rank.
             $docTypes = $approvedDocuments->get($w->worker_id, collect())->pluck('document_type')->all();

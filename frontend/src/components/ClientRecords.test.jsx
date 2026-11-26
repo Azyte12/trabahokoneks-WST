@@ -57,3 +57,36 @@ test('Client support reports are tabular while the report form remains usable',a
   render(<PortalRecordsPanel section="Support"/>);const table=screen.getByRole('table',{name:'Your support reports'});
   expect(await within(table).findByText('Under Review')).toBeInTheDocument();expect(screen.getByLabelText('Request number')).toBeInTheDocument();
 });
+
+test('Worker reviews & ratings tab displays overall rating hero, AI sentiment insights, star breakdown bars, and review cards',async()=>{
+  api.get.mockResolvedValue({
+    data: {
+      ...page([{
+        review_id: 12,
+        request_id: 51,
+        client_name: 'Maria Client',
+        rating_score: 5,
+        review_comment: 'Excellent and fast electrical repair, very professional!',
+        category_name: 'Electrical Repair',
+        job_description: 'Repair kitchen outlet',
+        created_at: '2026-11-20T08:00:00Z',
+      }]),
+      summary: {
+        total_reviews: 1,
+        average_rating: 5.0,
+        bayesian_rating: 4.53,
+        sentiment_score: 94,
+        sentiment_label: 'Highly Positive',
+        rating_distribution: { 5: 1, 4: 0, 3: 0, 2: 0, 1: 0 },
+        strength_highlights: ['excellent', 'fast', 'professional'],
+        category_posteriors: [{ category_id: 1, category_name: 'Electrical Repair', review_count: 1, bayesian_rating: 4.53, sentiment_score: 94 }],
+      },
+    },
+  });
+  render(<PortalRecordsPanel section="Reviews & ratings"/>);
+  expect(await screen.findByText('OVERALL CLIENT RATING')).toBeInTheDocument();
+  expect(screen.getByText(/AI Bayesian Score: 4\.53 \/ 5\.0/)).toBeInTheDocument();
+  expect(screen.getByText(/Sentiment: 94% Highly Positive/)).toBeInTheDocument();
+  expect(screen.getByText('✓ excellent')).toBeInTheDocument();
+  expect(screen.getByText('Excellent and fast electrical repair, very professional!')).toBeInTheDocument();
+});

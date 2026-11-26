@@ -20,7 +20,7 @@ const navigationGroups = {
     ['SERVICES & PLAN', [
       ['profile-services', 'Profile & services', '✦'],
       ['plan', 'Subscription plan', '★'],
-      ['reviews', 'Reviews', '♡'],
+      ['reviews', 'Reviews & ratings', '♡'],
     ]],
     ['COMMUNICATION & ACCOUNT', [
       ['messages', 'Messages', '◉'],

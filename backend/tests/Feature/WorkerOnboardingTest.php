@@ -341,4 +341,73 @@ class WorkerOnboardingTest extends TestCase
             ->assertOk()
             ->assertJsonCount(0, 'data');
     }
+
+    public function test_ml_recommender_trains_on_client_reviews_and_ratings_to_score_workers_and_revamped_reviews_summary(): void
+    {
+        $client = User::factory()->create(['role' => 'client', 'full_name' => 'Elena Client']);
+        $clientProfile = $client->clientProfile()->create();
+        $plumbing = SkillCategory::factory()->create(['category_name' => 'Plumbing', 'is_active' => true]);
+
+        $worker = User::factory()->create(['role' => 'worker', 'full_name' => 'Master Plumber Dario']);
+        $workerProfile = $worker->workerProfile()->create([
+            'verification_status' => 'Verified',
+            'is_available' => true,
+            'base_rate' => 500,
+            'years_experience' => 6,
+            'bio' => 'Plumbing and pipe leak specialist',
+            'latitude' => 12.75,
+            'longitude' => 121.49,
+        ]);
+        $workerProfile->skillCategories()->attach($plumbing->category_id);
+
+        // Create 2 completed plumbing jobs with rich positive feedback comments.
+        foreach ([
+            [5, 'Fix leaking kitchen faucet and water pipe', 'Excellent and fast plumber! Very professional, clean work, fixed the leaking faucet quickly.'],
+            [5, 'Repair bathroom sink drain', 'Reliable, punctual, and honest service. Highly recommended for faucet and sink repairs.'],
+        ] as $idx => [$score, $jobDesc, $comment]) {
+            $reqId = DB::table('service_requests')->insertGetId([
+                'client_id' => $clientProfile->client_id,
+                'worker_id' => $workerProfile->worker_id,
+                'category_id' => $plumbing->category_id,
+                'job_description' => $jobDesc,
+                'service_address' => 'Poblacion, Bongabong',
+                'scheduled_date' => now()->subDays($idx + 1)->toDateTimeString(),
+                'status' => 'Completed',
+                'quote_status' => 'Accepted',
+                'total_amount' => 500,
+                'completed_at' => now()->subDays($idx + 1),
+                'created_at' => now()->subDays($idx + 2),
+                'updated_at' => now()->subDays($idx + 1),
+            ], 'request_id');
+
+            DB::table('ratings_reviews')->insert([
+                'request_id' => $reqId,
+                'client_id' => $clientProfile->client_id,
+                'worker_id' => $workerProfile->worker_id,
+                'rating_score' => $score,
+                'review_comment' => $comment,
+                'created_at' => now()->subDays($idx + 1),
+                'updated_at' => now()->subDays($idx + 1),
+            ]);
+        }
+
+        // 1. Worker directory includes trained ml_profile with Bayesian rating, sentiment score, and learned TF-IDF terms.
+        $directoryWorker = $this->actingAs($client)->getJson('/api/workers')->assertOk()->json('data.0');
+        $this->assertNotNull($directoryWorker['ml_profile']);
+        $this->assertSame(2, $directoryWorker['ml_profile']['trained_on_reviews']);
+        $this->assertGreaterThanOrEqual(4.5, $directoryWorker['ml_profile']['bayesian_rating']);
+        $this->assertGreaterThanOrEqual(85, $directoryWorker['ml_profile']['sentiment_score']);
+        $this->assertSame('Highly Positive', $directoryWorker['ml_profile']['sentiment_label']);
+        $this->assertArrayHasKey('faucet', $directoryWorker['ml_profile']['learned_terms']);
+
+        // 2. Worker reviews endpoint returns rich ML summary + rating distribution + star filtering.
+        $reviewsResponse = $this->actingAs($worker)->getJson('/api/worker/reviews')->assertOk();
+        $reviewsResponse->assertJsonPath('summary.total_reviews', 2)
+            ->assertJsonPath('summary.average_rating', 5)
+            ->assertJsonPath('summary.rating_distribution.5', 2)
+            ->assertJsonPath('data.0.category_name', 'Plumbing');
+
+        $this->getJson('/api/worker/reviews?rating=4')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/worker/reviews?rating=5')->assertOk()->assertJsonCount(2, 'data');
+    }
 }

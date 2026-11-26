@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Notification;
+use App\Support\WorkerMlRecommender;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -92,12 +93,50 @@ class PortalController extends Controller
     public function reviews(Request $request): JsonResponse
     {
         abort_unless($request->user()->role === 'worker', 403);
-        $data = $request->validate(['per_page' => ['sometimes', 'integer', 'between:1,50']]);
+        $data = $request->validate([
+            'per_page' => ['sometimes', 'integer', 'between:1,50'],
+            'rating' => ['sometimes', 'nullable', 'integer', 'between:1,5'],
+        ]);
+        $workerId = $request->user()->workerProfile()->value('worker_id');
 
-        return response()->json(DB::table('ratings_reviews as rr')->join('client_profiles as cp', 'cp.client_id', '=', 'rr.client_id')
+        $baseQuery = DB::table('ratings_reviews as rr')
+            ->join('client_profiles as cp', 'cp.client_id', '=', 'rr.client_id')
             ->join('users as u', 'u.user_id', '=', 'cp.user_id')
-            ->where('rr.worker_id', $request->user()->workerProfile()->value('worker_id'))
-            ->select('rr.*', 'u.full_name as client_name')->orderByDesc('rr.review_id')->paginate($data['per_page'] ?? 20))->header('Cache-Control', 'private, no-store');
+            ->leftJoin('service_requests as sr', 'sr.request_id', '=', 'rr.request_id')
+            ->leftJoin('skill_categories as sc', 'sc.category_id', '=', 'sr.category_id')
+            ->where('rr.worker_id', $workerId)
+            ->select(
+                'rr.*',
+                'u.full_name as client_name',
+                'sc.category_name',
+                'sr.category_id',
+                'sr.job_description',
+                'sr.scheduled_date',
+                'sr.total_amount'
+            );
+
+        $allReviews = (clone $baseQuery)->orderByDesc('rr.review_id')->get();
+        $mlSummary = WorkerMlRecommender::trainWorkerProfile($allReviews);
+        $averageRating = $allReviews->count() > 0 ? round((float) $allReviews->avg('rating_score'), 2) : null;
+
+        if (! empty($data['rating'])) {
+            $baseQuery->where('rr.rating_score', (int) $data['rating']);
+        }
+
+        $paginated = $baseQuery->orderByDesc('rr.review_id')->paginate($data['per_page'] ?? 20)->toArray();
+        $paginated['summary'] = [
+            'total_reviews' => $allReviews->count(),
+            'average_rating' => $averageRating,
+            'bayesian_rating' => $mlSummary['bayesian_rating'],
+            'sentiment_score' => $mlSummary['sentiment_score'],
+            'sentiment_label' => $mlSummary['sentiment_label'],
+            'ml_quality_index' => $mlSummary['ml_quality_index'],
+            'rating_distribution' => $mlSummary['rating_distribution'],
+            'strength_highlights' => $mlSummary['strength_highlights'],
+            'category_posteriors' => array_values($mlSummary['category_posteriors']),
+        ];
+
+        return response()->json($paginated)->header('Cache-Control', 'private, no-store');
     }
 
     public function saved(Request $request): JsonResponse

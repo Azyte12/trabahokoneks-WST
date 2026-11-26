@@ -58,7 +58,7 @@ export default function ClientDashboard() {
   const navigate = useNavigate();
   const user = useContext(SessionUserContext);
   const { section: routeSection } = useParams();
-  const destinations = {"Find workers":"dashboard","My requests":"requests","Messages":"messages","Saved workers":"saved","Payments":"payments","Settings":"settings","Notifications":"notifications","Support":"support"};
+  const destinations = {"Find workers":"dashboard","Job requests":"job-requests","My requests":"requests","Messages":"messages","Saved workers":"saved","Payments":"payments","Settings":"settings","Notifications":"notifications","Support":"support"};
   const currentSection = Object.entries(destinations).find(([,slug]) => slug === (routeSection || "dashboard"))?.[0] || "Find workers";
   const onlySaved = currentSection === "Saved workers";
   const [search, setSearch] = useState("");
@@ -105,7 +105,7 @@ export default function ClientDashboard() {
     [category, search, categories]
   );
 
-  // Compute a service-specific suitability score & reasons for a worker based on the client's desired service.
+  // Compute an AI / ML-trained suitability score & reasons for a worker based on client review feedback, Bayesian ratings, and the client's desired service.
   const evaluateWorkerForService = useMemo(() => {
     const query = search.trim().toLowerCase();
     const targetCategory = inferredCategory;
@@ -119,7 +119,7 @@ export default function ClientDashboard() {
     return (w) => {
       const baseRank = Number(w.ranking_score ?? 0);
       if (w.verification_status !== 'Verified') {
-        return { score: -1, matchPercent: 0, matchedSkill: null, reasons: [] };
+        return { score: -1, matchPercent: 0, matchedSkill: null, reasons: [], mlInsights: null };
       }
 
       const skills = w.skills || [];
@@ -129,6 +129,7 @@ export default function ClientDashboard() {
           ? skills.find(s => s.category_name.toLowerCase().includes(query)) || skills[0]
           : skills[0];
 
+      const ml = w.ml_profile || null;
       let score = baseRank;
       const reasons = [];
 
@@ -167,18 +168,58 @@ export default function ClientDashboard() {
         }
       }
 
-      // 2. Natural-language keyword match in bio or skill names
+      // 2. ML Feedback Sentiment & Empirical Bayesian Rating Posterior (trained from client ratings & review comments)
+      if (ml) {
+        const bayesianBoost = ((Number(ml.bayesian_rating ?? 4.2) - 4.0) / 1.0) * 6.0;
+        const sentimentBoost = ((Number(ml.sentiment_score ?? 75) - 70) / 30.0) * 5.5;
+        score += Math.max(-4, bayesianBoost + sentimentBoost);
+
+        // Category-specific ML posterior when client selected or searched a service
+        if (matchedSkill && ml.category_posteriors && ml.category_posteriors[matchedSkill.category_id]) {
+          const catPost = ml.category_posteriors[matchedSkill.category_id];
+          score += ((Number(catPost.bayesian_rating ?? 4.2) - 4.0) * 3.5);
+        }
+
+        if (Number(ml.trained_on_reviews ?? 0) > 0) {
+          reasons.push(`AI Sentiment: ${ml.sentiment_score}% ${ml.sentiment_label || 'Positive'} (${ml.trained_on_reviews} review${ml.trained_on_reviews === 1 ? '' : 's'})`);
+        }
+        if (Array.isArray(ml.strength_highlights) && ml.strength_highlights.length > 0) {
+          reasons.push(`Feedback highlights: "${ml.strength_highlights.slice(0, 2).join(', ')}"`);
+        }
+      }
+
+      // 3. ML TF-IDF Learned Term Matching + Natural-language keyword match in review history, bio, or skills
       if (query) {
         const terms = query.split(/\s+/).filter(t => t.length >= 3);
         const bioLower = String(w.bio || '').toLowerCase();
         const skillText = skills.map(s => s.category_name.toLowerCase()).join(' ');
+        const learnedTerms = ml?.learned_terms || {};
+        const matchedReviewTerms = [];
+        let tfidfBoost = 0;
+
+        terms.forEach(t => {
+          Object.entries(learnedTerms).forEach(([learnedWord, weight]) => {
+            if (learnedWord.includes(t) || t.includes(learnedWord)) {
+              tfidfBoost += Math.min(4.5, Number(weight) * 1.4);
+              if (!matchedReviewTerms.includes(learnedWord)) {
+                matchedReviewTerms.push(learnedWord);
+              }
+            }
+          });
+        });
+
+        if (tfidfBoost > 0) {
+          score += Math.min(11, tfidfBoost);
+          reasons.push(`Past reviews mention "${matchedReviewTerms.slice(0, 2).join(', ')}"`);
+        }
+
         const matchedTerms = terms.filter(t => bioLower.includes(t) || skillText.includes(t));
         if (matchedTerms.length > 0) {
           score += Math.min(8, matchedTerms.length * 3);
         }
       }
 
-      // 3. Proximity & operating radius coverage
+      // 4. Proximity & operating radius coverage
       if (w.distance_km != null) {
         const dist = Number(w.distance_km);
         const radius = Number(w.operating_radius_km ?? 10);
@@ -191,7 +232,7 @@ export default function ClientDashboard() {
         }
       }
 
-      // 4. Rate competitiveness for the requested service
+      // 5. Rate competitiveness for the requested service
       if (Number(w.base_rate) > 0) {
         const rate = Number(w.base_rate);
         if (rate <= avgCategoryRate) {
@@ -200,13 +241,13 @@ export default function ClientDashboard() {
         reasons.push(`₱${rate.toFixed(2)} base rate`);
       }
 
-      // 5. Pro tier priority
+      // 6. Pro tier priority
       if (w.subscription_plan === 'pro') {
         score += 3;
       }
 
       const matchPercent = Math.max(60, Math.min(99, Math.round(score)));
-      return { score: Number(score.toFixed(1)), matchPercent, matchedSkill, reasons };
+      return { score: Number(score.toFixed(1)), matchPercent, matchedSkill, reasons, mlInsights: ml };
     };
   }, [rawWorkers, search, inferredCategory]);
 
@@ -303,6 +344,7 @@ export default function ClientDashboard() {
       <aside className={`hc-sidebar ${menuOpen ? "hc-sidebar-open" : ""}`}>
         <div className="hc-side-label">CLIENT WORKSPACE</div>
         <SidebarItem icon="⌖" label="Find workers" active={currentSection === "Find workers"} onClick={() => chooseNav("Find workers")} />
+        <SidebarItem icon="✦" label="Job requests" active={currentSection === "Job requests"} onClick={() => chooseNav("Job requests")} />
         <SidebarItem icon="▤" label="My requests" active={currentSection === "My requests"} onClick={() => chooseNav("My requests")} />
         <SidebarItem icon="◉" label="Messages" active={currentSection === "Messages"} onClick={() => chooseNav("Messages")} />
         <SidebarItem icon="♡" label="Saved workers" active={onlySaved} onClick={() => chooseNav("Saved workers")} />
@@ -314,7 +356,7 @@ export default function ClientDashboard() {
       {notice && <div role="status" className="hc-notice">{notice}<button type="button" onClick={()=>setNotice("")} aria-label="Dismiss notice">×</button></div>}
       {!(["Find workers", "Saved workers"].includes(currentSection)) ? (
         currentSection === "Payments" ? <ClientCheckoutPanel /> :
-          <OperationsPanel role="client" section={currentSection === "My requests" ? "My Requests" : currentSection} />
+          <OperationsPanel role="client" section={currentSection === "My requests" ? "My Requests" : currentSection === "Job requests" ? "Job Requests" : currentSection} />
       ) : <>
         <div className="hc-intro"><div><span className="hc-eyebrow">LOCAL SERVICE PROVIDERS</span><h1>{onlySaved ? "Your saved workers" : "Find the right worker nearby"}</h1><p>Browse worker profiles, skills and base rates from Hanaply, or post a job request to notify matching workers.</p></div><div className="hc-intro-actions"><button type="button" className="hc-post-job-btn" onClick={() => setPostingJob(true)}>+ Post a job request</button><button className="hc-outline hc-saved-desktop" onClick={() => chooseNav(onlySaved ? "Find workers" : "Saved workers")}>{onlySaved ? "← All workers" : `♡ Saved workers (${saved.length})`}</button></div></div>
         <div className="hc-search-panel">
@@ -348,8 +390,8 @@ export default function ClientDashboard() {
             {!loadingWorkers && !workerError && recommendedWorker && (
               <aside className="hc-recommend-card hc-lb-recommend" aria-label="Recommended worker">
                 <div className="hc-lb-recommend-top">
-                  <span className="hc-recommend-badge">★ Recommended best match for {recommendationTarget}</span>
-                  {recommendedEvaluation && <span className="hc-match-pct">{recommendedEvaluation.matchPercent}% Match</span>}
+                  <span className="hc-recommend-badge">🤖 AI Recommended best match for {recommendationTarget}</span>
+                  {recommendedEvaluation && <span className="hc-match-pct">{recommendedEvaluation.matchPercent}% AI Match</span>}
                 </div>
                 <div className="hc-lb-recommend-row">
                   <div className="hc-lb-recommend-info">
@@ -357,6 +399,7 @@ export default function ClientDashboard() {
                     <small>
                       {(recommendedWorker.skills || []).map(s => s.category_name).join(" · ")}
                       {` · Rank ${recommendedWorker.ranking_score}/100`}
+                      {recommendedEvaluation?.mlInsights?.bayesian_rating != null && ` · AI Rating ${recommendedEvaluation.mlInsights.bayesian_rating}/5`}
                     </small>
                     {recommendedEvaluation?.reasons?.length > 0 && (
                       <div className="hc-recommend-reasons" aria-label="Recommendation reasons">

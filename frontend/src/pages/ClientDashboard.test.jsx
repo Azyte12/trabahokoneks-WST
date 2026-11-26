@@ -83,6 +83,61 @@ test('recommends the best verified available worker for a selected job category 
   expect(within(screen.getByLabelText('Recommended worker')).getByText('Ramon Plumber')).toBeInTheDocument();
 });
 
+test('AI ML recommender uses trained review sentiment and learned feedback keywords to recommend the best worker for a client query', async () => {
+  useParams.mockReturnValue({ section: 'dashboard' });
+  api.get.mockImplementation(url => Promise.resolve({
+    data: url.includes('saved-workers')
+      ? { worker_ids: [] }
+      : {
+          data: [
+            {
+              worker_id: 31,
+              full_name: 'General Electrician A',
+              verification_status: 'Verified',
+              is_available: true,
+              base_rate: 500,
+              ranking_score: 84.0,
+              skills: [{ category_id: 1, category_name: 'Electrical Repair', completed_jobs: 3, rating_avg: 4.5, years_experience: 3 }],
+              ml_profile: {
+                trained_on_reviews: 3,
+                bayesian_rating: 4.35,
+                sentiment_score: 76,
+                sentiment_label: 'Positive',
+                strength_highlights: ['good'],
+                learned_terms: { outlet: 2.2 },
+                category_posteriors: {},
+              },
+            },
+            {
+              worker_id: 32,
+              full_name: 'Breaker Specialist Marco',
+              verification_status: 'Verified',
+              is_available: true,
+              base_rate: 500,
+              ranking_score: 82.0,
+              skills: [{ category_id: 1, category_name: 'Electrical Repair', completed_jobs: 4, rating_avg: 5.0, years_experience: 4 }],
+              ml_profile: {
+                trained_on_reviews: 4,
+                bayesian_rating: 4.88,
+                sentiment_score: 96,
+                sentiment_label: 'Highly Positive',
+                strength_highlights: ['professional', 'fast'],
+                learned_terms: { breaker: 6.0, panel: 4.5, rewiring: 3.5 },
+                category_posteriors: { 1: { bayesian_rating: 4.88, sentiment_score: 96 } },
+              },
+            },
+          ],
+          total: 2,
+        },
+  }));
+  render(<ClientDashboard />);
+  const recommendBox = await screen.findByLabelText('Recommended worker');
+  fireEvent.change(screen.getByLabelText('Search workers by name or service'), { target: { value: 'tripping breaker panel' } });
+  expect(within(recommendBox).getByText('Breaker Specialist Marco')).toBeInTheDocument();
+  expect(within(recommendBox).getByText(/AI Sentiment: 96% Highly Positive/)).toBeInTheDocument();
+  expect(within(recommendBox).getByText(/Past reviews mention "breaker, panel"/)).toBeInTheDocument();
+});
+
 test('Client portal does not expose a Subscription plan tab (subscriptions are Worker-only)', async () => {
   useParams.mockReturnValue({ section: 'dashboard' });
   render(<ClientDashboard />);

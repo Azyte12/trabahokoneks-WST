@@ -54,18 +54,40 @@ class OperationsController extends Controller
     public function clientRequests(Request $request)
     {
         $clientId = $this->clientId($request);
+        $data = $request->validate(['view' => ['nullable', Rule::in(['open', 'all'])]]);
 
-        return DB::table('service_requests as sr')
+        $query = DB::table('service_requests as sr')
             ->leftJoin('worker_profiles as wp', 'wp.worker_id', '=', 'sr.worker_id')
             ->leftJoin('users as u', 'u.user_id', '=', 'wp.user_id')
+            ->join('client_profiles as cp', 'cp.client_id', '=', 'sr.client_id')
+            ->join('users as cu', 'cu.user_id', '=', 'cp.user_id')
             ->join('skill_categories as sc', 'sc.category_id', '=', 'sr.category_id')
-            ->where('sr.client_id', $clientId)
             ->leftJoin('ratings_reviews as rr', 'rr.request_id', '=', 'sr.request_id')
-            ->select('sr.*', DB::raw("COALESCE(u.full_name, 'Open job post (awaiting worker)') as worker_name"), 'sc.category_name', 'rr.rating_score as submitted_rating')
+            ->select(
+                'sr.*',
+                DB::raw("COALESCE(u.full_name, 'Open job post (awaiting worker)') as worker_name"),
+                'cu.full_name as client_name',
+                'sc.category_name',
+                'rr.rating_score as submitted_rating'
+            );
+
+        if (($data['view'] ?? null) === 'open') {
+            $query->where(function ($q) use ($clientId): void {
+                $q->where('sr.client_id', $clientId)
+                    ->orWhere(function ($open): void {
+                        $open->whereNull('sr.worker_id')->where('sr.status', 'Pending');
+                    });
+            });
+        } else {
+            $query->where('sr.client_id', $clientId);
+        }
+
+        return $query
             ->orderByDesc('sr.created_at')->orderByDesc('sr.request_id')->paginate(10)
-            ->through(function ($job) {
+            ->through(function ($job) use ($clientId) {
                 $job->scheduled_date = CarbonImmutable::parse($job->scheduled_date, 'UTC')->toIso8601String();
                 $job->is_open_post = $job->worker_id === null;
+                $job->is_own_post = (int) $job->client_id === $clientId;
 
                 return $job;
             });
@@ -242,7 +264,7 @@ class OperationsController extends Controller
         $workerId = $this->workerId($request);
         $workerCategoryIds = DB::table('worker_skills')->where('worker_id', $workerId)->pluck('category_id')->all();
 
-        $data = $request->validate(['view' => ['nullable', Rule::in(['requests', 'active'])]]);
+        $data = $request->validate(['view' => ['nullable', Rule::in(['requests', 'active', 'open_posts'])]]);
         $query = DB::table('service_requests as sr')
             ->join('client_profiles as cp', 'cp.client_id', '=', 'sr.client_id')
             ->join('users as u', 'u.user_id', '=', 'cp.user_id')
@@ -250,6 +272,13 @@ class OperationsController extends Controller
             ->select('sr.*', 'u.full_name as client_name', 'sc.category_name');
         if (($data['view'] ?? null) === 'active') {
             $query->where('sr.worker_id', $workerId)->whereIn('sr.status', ['Accepted', 'In Progress']);
+        } elseif (($data['view'] ?? null) === 'open_posts') {
+            $query->whereNull('sr.worker_id')->where('sr.status', 'Pending');
+            if ($workerCategoryIds !== []) {
+                $query->whereIn('sr.category_id', $workerCategoryIds);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
         } elseif (($data['view'] ?? null) === 'requests') {
             $query->where('sr.status', 'Pending')->where(function ($q) use ($workerId, $workerCategoryIds): void {
                 $q->where('sr.worker_id', $workerId);

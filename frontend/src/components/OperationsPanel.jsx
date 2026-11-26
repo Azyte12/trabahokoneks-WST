@@ -38,6 +38,7 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
   const [workerOptions, setWorkerOptions] = useState([]);
   const [page, setPage] = useState(1);
   const [hasNext, setHasNext] = useState(false);
+  const [workerFilter, setWorkerFilter] = useState('all');
   const [form, setForm] = useState({job_description:'',service_address:'',scheduled_date:''});
   const loadVersion = useRef(0);
   const endpoint = role === 'client' ? '/api/client/requests' : role === 'worker' ? '/api/worker/requests' : section === 'Audit logs' ? '/api/admin/audit-logs' : '/api/admin/verifications';
@@ -50,14 +51,15 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
     const version=++loadVersion.current;
     if(!background)setBusy(true);
     try {
-      const {data} = await api.get(endpoint, {signal,params: {page, ...(role === 'worker' ? {view: section === 'Active jobs' ? 'active' : section === 'Job requests' ? 'requests' : undefined} : {})}});
+      const workerView = section === 'Active jobs' ? 'active' : section === 'Job requests' ? (workerFilter === 'open_posts' ? 'open_posts' : 'requests') : undefined;
+      const {data} = await api.get(endpoint, {signal,params: {page, ...(role === 'worker' ? {view: workerView} : {})}});
       if(signal?.aborted || version!==loadVersion.current)return;
       setError('');
       setRows(Array.isArray(data.data) ? data.data : []);
       setHasNext(Boolean(data.next_page_url));
     } catch(e) { if(!signal?.aborted && version===loadVersion.current)setError(errors(e)); }
     finally {if(!signal?.aborted && version===loadVersion.current){setBusy(false);setHasLoaded(true);}}
-  }, [endpoint,supported,specialProfile,specialPayments,specialDocs,page,role,section]);
+  }, [endpoint,supported,specialProfile,specialPayments,specialDocs,page,role,section,workerFilter]);
   useEffect(() => {
     const controller=new AbortController();
     load({signal:controller.signal});
@@ -90,21 +92,22 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
   }
   const selectedWorker=workerOptions.find(w=>String(w.worker_id)===String(workerId));
   const skills=selectedWorker?.skills || [];
-  if(role==='client'&&section==='My Requests')return <ClientRequestsPanel/>;
+  if(role==='client'&&section==='My Requests')return <ClientRequestsPanel mode="all"/>;
+  if(role==='client'&&section==='Job Requests')return <ClientRequestsPanel mode="board"/>;
   if(['Subscription plan','Subscriptions'].includes(section)&&['worker','admin'].includes(role))return <SubscriptionPlanPanel role={role}/>;
   if(role==='admin'&&section==='Payouts')return <AdminPayoutPanel/>;
   if (['Messages','Notifications'].includes(section)) return <CommunicationPanel key={section} role={role} section={section}/>;
   if (role === 'admin' && ['Client accounts','Worker accounts','Rates & categories'].includes(section)) return <AdminManagementPanel key={section} section={section}/>;
   if (role === 'admin' && section === 'System settings') return <><AdminManagementPanel section={section}/><AccountPaymentsPanel role={role} section="Account details"/></>;
   if (role === 'worker' && section === 'Calendar') return <WorkerCalendarPanel />;
-  if (['Reviews','Jobs & disputes','Support'].includes(section) || (role==='admin' && section==='Payments')) return <PortalRecordsPanel key={section} section={section}/>;
+  if (['Reviews','Reviews & ratings','Jobs & disputes','Support'].includes(section) || (role==='admin' && section==='Payments')) return <PortalRecordsPanel key={section} section={section}/>;
   if (role === 'worker' && specialProfile && section !== 'Settings') return <WorkerOnboardingPanel />;
   if (role==='admin' && (section==='Worker verification'||specialDocs)) return <AdminVerificationPanel />;
   if (specialProfile || specialPayments) return <AccountPaymentsPanel role={role} section={section}/>;
   if (!supported) return <section className="ho-card"><h2>Page not found</h2></section>;
   return <section className="ho-panel">
     {confirmation}
-    <div className="ho-toolbar"><h2>{preview?'Incoming requests':section}</h2><div className="ho-actions"><button className="ho-button-secondary" disabled={busy} onClick={()=>load()}>Refresh</button>{preview&&<button onClick={onViewAll}>View all requests</button>}</div></div>
+    <div className="ho-toolbar"><div><h2>{preview?'Incoming requests':section}</h2>{role==='worker'&&section==='Job requests'&&!preview&&<p className="ho-muted">View direct client bookings and open job posts matching the service categories you offer.</p>}</div><div className="ho-actions">{role==='worker'&&section==='Job requests'&&!preview&&<div className="ho-sub-cycle-toggle" role="group" aria-label="Filter job requests"><button type="button" className={workerFilter==='all'?'active':''} onClick={()=>{setWorkerFilter('all');setPage(1);}}>All matching requests</button><button type="button" className={workerFilter==='open_posts'?'active':''} onClick={()=>{setWorkerFilter('open_posts');setPage(1);}}>Client job posts</button></div>}<button className="ho-button-secondary" disabled={busy} onClick={()=>load()}>Refresh</button>{preview&&<button onClick={onViewAll}>View all requests</button>}</div></div>
     {role==='admin' && section==='Audit logs' && <button disabled={busy} onClick={exportAudit}>Export audit logs</button>}
     {error && <p className="ho-error" role="alert">{error}</p>}
     {notice && <p className="ho-success" role="status">{notice}</p>}
