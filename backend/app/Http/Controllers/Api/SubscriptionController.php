@@ -124,31 +124,22 @@ class SubscriptionController extends Controller
     {
         self::ensureSchema();
         $user = DB::table('users')->where('user_id', $request->user()->user_id)->first();
-        abort_unless($user && in_array($user->role, ['client', 'worker'], true), 403);
+        abort_unless($user && $user->role === 'worker', 403, 'Subscriptions are available for Worker accounts only.');
 
         $isPro = self::isPro($user);
         $plan = $isPro ? 'pro' : 'free';
         $usedThisMonth = self::monthlyUsageCount($user);
         $monthlyLimit = $isPro ? null : self::FREE_MONTHLY_JOB_LIMIT;
 
-        $extraUsage = [];
-        if ($user->role === 'worker') {
-            $workerId = DB::table('worker_profiles')->where('user_id', $user->user_id)->value('worker_id');
-            $skillsCount = $workerId ? (int) DB::table('worker_skills')->where('worker_id', $workerId)->count() : 0;
-            $extraUsage = [
-                'skills_used' => $skillsCount,
-                'skills_limit' => $isPro ? null : self::FREE_WORKER_SKILL_LIMIT,
-            ];
-        } else {
-            $savedCount = (int) DB::table('saved_workers')->where('user_id', $user->user_id)->count();
-            $extraUsage = [
-                'saved_workers_used' => $savedCount,
-                'saved_workers_limit' => $isPro ? null : self::FREE_CLIENT_SAVED_LIMIT,
-            ];
-        }
+        $workerId = DB::table('worker_profiles')->where('user_id', $user->user_id)->value('worker_id');
+        $skillsCount = $workerId ? (int) DB::table('worker_skills')->where('worker_id', $workerId)->count() : 0;
+        $extraUsage = [
+            'skills_used' => $skillsCount,
+            'skills_limit' => $isPro ? null : self::FREE_WORKER_SKILL_LIMIT,
+        ];
 
-        $monthlyPrice = $user->role === 'worker' ? 199.00 : 99.00;
-        $annualPrice = $user->role === 'worker' ? 1990.00 : 990.00;
+        $monthlyPrice = 199.00;
+        $annualPrice = 1990.00;
 
         $transactions = Schema::hasTable('subscription_transactions')
             ? DB::table('subscription_transactions')
@@ -189,7 +180,7 @@ class SubscriptionController extends Controller
     {
         self::ensureSchema();
         $user = $request->user();
-        abort_unless(in_array($user->role, ['client', 'worker'], true), 403);
+        abort_unless($user->role === 'worker', 403, 'Subscriptions are available for Worker accounts only.');
 
         $data = $request->validate([
             'billing_cycle' => ['required', Rule::in(['monthly', 'annual'])],
@@ -197,11 +188,9 @@ class SubscriptionController extends Controller
             'use_xendit_checkout' => ['sometimes', 'boolean'],
         ]);
 
-        $amount = $user->role === 'worker'
-            ? ($data['billing_cycle'] === 'annual' ? 1990.00 : 199.00)
-            : ($data['billing_cycle'] === 'annual' ? 990.00 : 99.00);
+        $amount = $data['billing_cycle'] === 'annual' ? 1990.00 : 199.00;
 
-        $planCode = $user->role.'_pro_'.$data['billing_cycle'];
+        $planCode = 'worker_pro_'.$data['billing_cycle'];
         $expiresAt = $data['billing_cycle'] === 'annual' ? now()->addYear() : now()->addMonth();
         $reference = 'HNP-PRO-'.strtoupper(Str::random(10));
 
@@ -220,13 +209,13 @@ class SubscriptionController extends Controller
                 'capture_method' => 'AUTOMATIC',
                 'allow_save_payment_method' => 'DISABLED',
                 'allowed_payment_channels' => [$channel],
-                'description' => 'Hanaply Pro Plan ('.ucfirst($data['billing_cycle']).') - '.ucfirst($user->role),
+                'description' => 'Hanaply Pro Plan ('.ucfirst($data['billing_cycle']).') - Worker',
                 'metadata' => ['hanaply_subscription_reference' => $reference],
             ];
             $frontend = rtrim((string) config('xendit.frontend_url'), '/');
             if (filter_var($frontend, FILTER_VALIDATE_URL) && parse_url($frontend, PHP_URL_SCHEME) === 'https') {
-                $payload['success_return_url'] = $frontend.'/'.$user->role.'/plan?checkout=returned&reference='.rawurlencode($reference);
-                $payload['cancel_return_url'] = $frontend.'/'.$user->role.'/plan?checkout=cancelled&reference='.rawurlencode($reference);
+                $payload['success_return_url'] = $frontend.'/worker/plan?checkout=returned&reference='.rawurlencode($reference);
+                $payload['cancel_return_url'] = $frontend.'/worker/plan?checkout=cancelled&reference='.rawurlencode($reference);
             }
 
             try {
@@ -278,7 +267,7 @@ class SubscriptionController extends Controller
     {
         self::ensureSchema();
         $user = $request->user();
-        abort_unless(in_array($user->role, ['client', 'worker'], true), 403);
+        abort_unless($user->role === 'worker', 403, 'Subscriptions are available for Worker accounts only.');
 
         $data = $request->validate([
             'reference_number' => ['required', 'string', 'max:64'],
@@ -415,7 +404,7 @@ class SubscriptionController extends Controller
     {
         self::ensureSchema();
         $user = $request->user();
-        abort_unless(in_array($user->role, ['client', 'worker'], true), 403);
+        abort_unless($user->role === 'worker', 403, 'Subscriptions are available for Worker accounts only.');
 
         DB::table('users')->where('user_id', $user->user_id)->update([
             'subscription_plan' => 'free',
@@ -442,8 +431,7 @@ class SubscriptionController extends Controller
 
         $totalRevenue = (float) DB::table('subscription_transactions')->where('status', 'Paid')->sum('amount');
         $proWorkers = (int) DB::table('users')->where('role', 'worker')->where('subscription_plan', 'pro')->count();
-        $proClients = (int) DB::table('users')->where('role', 'client')->where('subscription_plan', 'pro')->count();
-        $freeUsers = (int) DB::table('users')->whereIn('role', ['client', 'worker'])->where('subscription_plan', 'free')->count();
+        $freeWorkers = (int) DB::table('users')->where('role', 'worker')->where('subscription_plan', 'free')->count();
 
         $transactions = DB::table('subscription_transactions as st')
             ->join('users as u', 'u.user_id', '=', 'st.user_id')
@@ -455,8 +443,8 @@ class SubscriptionController extends Controller
             'summary' => [
                 'total_revenue' => $totalRevenue,
                 'pro_workers' => $proWorkers,
-                'pro_clients' => $proClients,
-                'free_users' => $freeUsers,
+                'free_workers' => $freeWorkers,
+                'free_users' => $freeWorkers,
             ],
             'transactions' => $transactions,
         ]);

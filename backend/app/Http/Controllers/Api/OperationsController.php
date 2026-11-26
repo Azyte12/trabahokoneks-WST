@@ -105,11 +105,6 @@ class OperationsController extends Controller
             'scheduled_date' => ['required', 'date', 'after:now'],
             'budget_amount' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
         ]);
-        if (! SubscriptionController::isPro($request->user()) && SubscriptionController::monthlyUsageCount($request->user()) >= SubscriptionController::FREE_MONTHLY_JOB_LIMIT) {
-            throw ValidationException::withMessages([
-                'subscription_plan' => 'Free Plan limit reached ('.SubscriptionController::FREE_MONTHLY_JOB_LIMIT.' booking requests per month). Upgrade to the Pro Plan for unlimited bookings.',
-            ]);
-        }
 
         $category = DB::table('skill_categories')->where('category_id', $data['category_id'])->where('is_active', true)->first();
         if (! $category) {

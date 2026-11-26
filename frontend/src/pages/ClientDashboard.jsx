@@ -7,7 +7,6 @@ import { useNavigate, useParams } from "react-router-dom";
 import ClientCheckoutPanel from "../components/ClientCheckoutPanel";
 import ClientBookingDialog from '../components/ClientBookingDialog';
 import ClientPostJobDialog from '../components/ClientPostJobDialog';
-import SubscriptionPlanPanel from '../components/SubscriptionPlanPanel';
 import api from "../api/axios";
 import WorkerMap from "../components/WorkerMap";
 import WorkerProfileModal from '../components/WorkerProfileModal';
@@ -59,7 +58,7 @@ export default function ClientDashboard() {
   const navigate = useNavigate();
   const user = useContext(SessionUserContext);
   const { section: routeSection } = useParams();
-  const destinations = {"Find workers":"dashboard","My requests":"requests","Messages":"messages","Saved workers":"saved","Subscription plan":"plan","Payments":"payments","Settings":"settings","Notifications":"notifications","Support":"support"};
+  const destinations = {"Find workers":"dashboard","My requests":"requests","Messages":"messages","Saved workers":"saved","Payments":"payments","Settings":"settings","Notifications":"notifications","Support":"support"};
   const currentSection = Object.entries(destinations).find(([,slug]) => slug === (routeSection || "dashboard"))?.[0] || "Find workers";
   const onlySaved = currentSection === "Saved workers";
   const [search, setSearch] = useState("");
@@ -307,7 +306,6 @@ export default function ClientDashboard() {
         <SidebarItem icon="▤" label="My requests" active={currentSection === "My requests"} onClick={() => chooseNav("My requests")} />
         <SidebarItem icon="◉" label="Messages" active={currentSection === "Messages"} onClick={() => chooseNav("Messages")} />
         <SidebarItem icon="♡" label="Saved workers" active={onlySaved} onClick={() => chooseNav("Saved workers")} />
-        <SidebarItem icon="✦" label="Subscription plan" active={currentSection === "Subscription plan"} onClick={() => chooseNav("Subscription plan")} />
         <SidebarItem icon="⚙" label="Settings" active={currentSection === "Settings"} onClick={() => chooseNav("Settings")} />
         <div className="hc-side-bottom"><strong>Need help?</strong><p>Review your requests or report a booking issue.</p><button type="button" onClick={() => goDemo("Support")}>Contact support →</button></div>
         <button type="button" className="hc-signout" onClick={logout}>↪ Log out</button>
@@ -316,7 +314,6 @@ export default function ClientDashboard() {
       {notice && <div role="status" className="hc-notice">{notice}<button type="button" onClick={()=>setNotice("")} aria-label="Dismiss notice">×</button></div>}
       {!(["Find workers", "Saved workers"].includes(currentSection)) ? (
         currentSection === "Payments" ? <ClientCheckoutPanel /> :
-        currentSection === "Subscription plan" ? <SubscriptionPlanPanel role="client" /> :
           <OperationsPanel role="client" section={currentSection === "My requests" ? "My Requests" : currentSection} />
       ) : <>
         <div className="hc-intro"><div><span className="hc-eyebrow">LOCAL SERVICE PROVIDERS</span><h1>{onlySaved ? "Your saved workers" : "Find the right worker nearby"}</h1><p>Browse worker profiles, skills and base rates from Hanaply, or post a job request to notify matching workers.</p></div><div className="hc-intro-actions"><button type="button" className="hc-post-job-btn" onClick={() => setPostingJob(true)}>+ Post a job request</button><button className="hc-outline hc-saved-desktop" onClick={() => chooseNav(onlySaved ? "Find workers" : "Saved workers")}>{onlySaved ? "← All workers" : `♡ Saved workers (${saved.length})`}</button></div></div>

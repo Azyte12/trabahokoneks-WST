@@ -212,9 +212,16 @@ class WorkerOnboardingTest extends TestCase
         ]);
         $profile->update(['verification_status' => 'Verified', 'is_available' => true]);
 
-        // Free Plan client can send up to 3 booking requests in a month, and 4th is blocked until upgrading to Pro.
+        // Clients do not have subscriptions — they can send unlimited booking requests for free,
+        // and trying to access Worker subscription endpoints as a Client returns 403 Forbidden.
         $this->actingAs($client);
-        for ($i = 1; $i <= 3; $i++) {
+        $this->getJson('/api/subscription')->assertForbidden();
+        $this->postJson('/api/subscription/upgrade', [
+            'billing_cycle' => 'monthly',
+            'payment_method' => 'GCash',
+        ])->assertForbidden();
+
+        for ($i = 1; $i <= 4; $i++) {
             $this->postJson('/api/client/requests', [
                 'worker_id' => $profile->worker_id,
                 'category_id' => $categories[0]->category_id,
@@ -224,34 +231,11 @@ class WorkerOnboardingTest extends TestCase
             ])->assertCreated();
         }
 
-        $this->postJson('/api/client/requests', [
-            'worker_id' => $profile->worker_id,
-            'category_id' => $categories[0]->category_id,
-            'job_description' => '4th service booking request on Free plan',
-            'service_address' => 'Bongabong, Oriental Mindoro',
-            'scheduled_date' => now()->addDays(5)->toIso8601String(),
-        ])->assertUnprocessable()->assertJsonValidationErrors(['subscription_plan']);
-
-        // Client upgrades to Pro Plan and can now book without limit.
-        $this->postJson('/api/subscription/upgrade', [
-            'billing_cycle' => 'annual',
-            'payment_method' => 'Maya',
-        ])->assertOk()->assertJsonPath('plan', 'pro');
-
-        $this->postJson('/api/client/requests', [
-            'worker_id' => $profile->worker_id,
-            'category_id' => $categories[0]->category_id,
-            'job_description' => '4th service booking request after Pro upgrade',
-            'service_address' => 'Bongabong, Oriental Mindoro',
-            'scheduled_date' => now()->addDays(5)->toIso8601String(),
-        ])->assertCreated();
-
-        // Admin can see total subscription revenue (199 + 990 = 1189).
+        // Admin can see total Worker subscription revenue (199).
         $this->actingAs($admin)->getJson('/api/admin/subscriptions')
             ->assertOk()
             ->assertJsonPath('summary.pro_workers', 1)
-            ->assertJsonPath('summary.pro_clients', 1)
-            ->assertJsonPath('summary.total_revenue', 1189);
+            ->assertJsonPath('summary.total_revenue', 199);
     }
 
     public function test_client_can_post_open_job_request_which_notifies_only_workers_offering_that_service_and_worker_can_claim_it(): void

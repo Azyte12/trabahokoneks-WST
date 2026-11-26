@@ -91,7 +91,7 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
   const selectedWorker=workerOptions.find(w=>String(w.worker_id)===String(workerId));
   const skills=selectedWorker?.skills || [];
   if(role==='client'&&section==='My Requests')return <ClientRequestsPanel/>;
-  if(['Subscription plan','Subscriptions'].includes(section))return <SubscriptionPlanPanel role={role}/>;
+  if(['Subscription plan','Subscriptions'].includes(section)&&['worker','admin'].includes(role))return <SubscriptionPlanPanel role={role}/>;
   if(role==='admin'&&section==='Payouts')return <AdminPayoutPanel/>;
   if (['Messages','Notifications'].includes(section)) return <CommunicationPanel key={section} role={role} section={section}/>;
   if (role === 'admin' && ['Client accounts','Worker accounts','Rates & categories'].includes(section)) return <AdminManagementPanel key={section} section={section}/>;

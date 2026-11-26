@@ -156,17 +156,17 @@ export default function SubscriptionPlanPanel({ role }) {
       <section className="ho-panel">
         <div className="ho-toolbar">
           <div>
-            <h2>Platform subscriptions</h2>
-            <p className="ho-muted">Service job payments are settled face-to-face (F2F) on location. Hanaply monetizes through Worker and Client Pro subscriptions.</p>
+            <h2>Worker subscriptions</h2>
+            <p className="ho-muted">Service job payments are settled face-to-face (F2F) on location. Hanaply monetizes through Worker Pro subscriptions while Clients use the platform for free.</p>
           </div>
           <button className="ho-button-secondary" disabled={busy} onClick={() => load()}>Refresh</button>
         </div>
         {error && <p role="alert" className="ho-error">{error}</p>}
         <div className="hp-grid4" style={{ marginBottom: 18 }}>
-          <div className="hp-card"><div className="hp-kpi-label">Subscription revenue</div><div className="hp-kpi-value">{php(summary.total_revenue)}</div><div className="hp-kpi-foot">Confirmed Pro upgrades</div></div>
+          <div className="hp-card"><div className="hp-kpi-label">Subscription revenue</div><div className="hp-kpi-value">{php(summary.total_revenue)}</div><div className="hp-kpi-foot">Confirmed Worker Pro upgrades</div></div>
           <div className="hp-card"><div className="hp-kpi-label">Pro Workers</div><div className="hp-kpi-value">{summary.pro_workers ?? 0}</div><div className="hp-kpi-foot">Unlimited jobs &amp; categories</div></div>
-          <div className="hp-card"><div className="hp-kpi-label">Pro Clients</div><div className="hp-kpi-value">{summary.pro_clients ?? 0}</div><div className="hp-kpi-foot">Unlimited requests &amp; saves</div></div>
-          <div className="hp-card"><div className="hp-kpi-label">Free Plan accounts</div><div className="hp-kpi-value">{summary.free_users ?? 0}</div><div className="hp-kpi-foot">Standard monthly quota</div></div>
+          <div className="hp-card"><div className="hp-kpi-label">Free Plan Workers</div><div className="hp-kpi-value">{summary.free_workers ?? summary.free_users ?? 0}</div><div className="hp-kpi-foot">3 jobs/mo · 3 categories</div></div>
+          <div className="hp-card"><div className="hp-kpi-label">Client accounts</div><div className="hp-kpi-value">Free</div><div className="hp-kpi-foot">Always free · 100% F2F settlement</div></div>
         </div>
         <div className="ho-table-wrap">
           <table className="ho-data-table">
