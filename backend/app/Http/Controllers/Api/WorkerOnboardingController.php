@@ -154,6 +154,14 @@ class WorkerOnboardingController extends Controller
                 }
                 $path = $request->file('file')->store('worker-documents/'.$worker->worker_id, 'local');
                 abort_unless($path, 503, 'Document storage unavailable.');
+                if ($data['document_type'] === 'Government ID') {
+                    // Replace any older missing/unavailable Government ID records so they do not block verification.
+                    foreach ($worker->documents()->where('document_type', 'Government ID')->get() as $oldDoc) {
+                        if (! Storage::disk('local')->exists($oldDoc->file_path)) {
+                            $oldDoc->delete();
+                        }
+                    }
+                }
                 $document = $worker->documents()->create([
                     'document_type' => $data['document_type'], 'file_path' => $path, 'review_status' => 'Pending',
                     'client_upload_id' => $uploadId, 'upload_sha256' => $checksum,

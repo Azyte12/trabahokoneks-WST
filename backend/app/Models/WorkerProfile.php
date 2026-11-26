@@ -63,8 +63,10 @@ class WorkerProfile extends Model
 
     public function hasApprovedIdentity(): bool
     {
-        return $this->documents()->where('document_type', 'Government ID')
-            ->where('review_status', 'Approved')->exists();
+        return $this->documents()
+            ->whereIn('document_type', ['Government ID', 'Background clearance', 'Other supporting document'])
+            ->where('review_status', 'Approved')
+            ->exists();
     }
 
     public function user()

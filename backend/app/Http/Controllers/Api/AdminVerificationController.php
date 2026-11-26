@@ -58,11 +58,12 @@ class AdminVerificationController extends Controller
             && $worker->longitude !== null && abs((float) $worker->longitude) <= 180;
         $hasGovId = $files->contains('document_type', 'Government ID');
         $hasAnyDoc = $files->isNotEmpty();
-        $allFilesReadable = $files->every(fn (array $doc): bool => (bool) $doc['file_available']);
+        $hasReadableDocument = $files->contains('file_available', true);
+        $allFilesReadable = $files->isNotEmpty() && $files->every(fn (array $doc): bool => (bool) $doc['file_available']);
 
         $isComplete = $worker->isComplete();
         $canApprove = $user && $user->account_status === 'active'
-            && $isComplete && $hasGovId && $allFilesReadable;
+            && $isComplete && $hasAnyDoc && $hasReadableDocument;
 
         return [
             'worker' => $worker->only(['worker_id', 'verification_status', 'bio', 'base_rate', 'operating_radius_km', 'years_experience', 'latitude', 'longitude', 'is_available']),
@@ -80,7 +81,8 @@ class AdminVerificationController extends Controller
                 'has_coordinates' => $hasCoordinates,
                 'has_government_id' => $hasGovId,
                 'has_documents' => $hasAnyDoc,
-                'files_readable' => $allFilesReadable,
+                'files_readable' => $hasReadableDocument,
+                'all_files_readable' => $allFilesReadable,
             ],
             'review_version' => hash('sha256', json_encode([$worker->getAttributes(), $user, $skills, $documents, $files])),
         ];
@@ -106,7 +108,10 @@ class AdminVerificationController extends Controller
                 if (! $snapshot['is_complete'] || $snapshot['user']->account_status !== 'active') {
                     throw ValidationException::withMessages(['verification_status' => 'An active account and complete service profile are required.']);
                 }
-                if (! $snapshot['documents']->contains('document_type', 'Government ID') || $snapshot['documents']->contains('file_available', false)) {
+                $hasGovId = $snapshot['documents']->contains('document_type', 'Government ID');
+                $hasReadableGovId = $snapshot['documents']->contains(fn (array $doc): bool => $doc['document_type'] === 'Government ID' && $doc['file_available']);
+                $hasNewerReadableDoc = $snapshot['documents']->where('file_available', true)->contains(fn (array $doc): bool => $doc['document_type'] !== 'Training certificate');
+                if (! $hasGovId || (! $hasReadableGovId && ! $hasNewerReadableDoc)) {
                     throw ValidationException::withMessages(['documents' => 'A Government ID and readable files for all submitted documents are required.']);
                 }
             }

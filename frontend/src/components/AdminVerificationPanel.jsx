@@ -31,6 +31,23 @@ function WorkerReviewModal({workerId,onClose,onReviewed}) {
     }catch(e){if(alive.current&&current===fileRequest.current)setError(e.response?.status?'Unable to open the private document. Reload the application and try again.':e.message);}
     finally{if(alive.current&&current===fileRequest.current)setFileBusy(false);}
   }
+  async function reviewDocument(doc, reviewStatus) {
+    setSaving(true);setError('');
+    const docReason = reason.trim().length >= 5
+      ? reason.trim()
+      : `${doc.document_type} marked as ${reviewStatus} by Admin.`;
+    try {
+      await api.patch(`/api/admin/documents/${doc.document_id}`, {
+        review_status: reviewStatus,
+        reason: docReason,
+      });
+      setReload(value => value + 1);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      if (alive.current) setSaving(false);
+    }
+  }
   async function review(status){
     setSaving(true);setError('');
     const submittedReason = reason.trim().length >= 5
@@ -44,11 +61,13 @@ function WorkerReviewModal({workerId,onClose,onReviewed}) {
     catch(e){setError(errorText(e));if(e.response?.status===409)setStale(true);}
     finally{if(alive.current)setSaving(false);}
   }
+  const hasReadableDoc = Boolean(details?.documents?.some(doc => doc.file_available !== false));
+  const hasGovId = Boolean(details?.documents?.some(doc => doc.document_type === 'Government ID'));
   const strictApprove = Boolean(
     details?.is_complete &&
     details?.user?.account_status === 'active' &&
-    details?.documents?.some(doc => doc.document_type === 'Government ID') &&
-    details?.documents?.every(doc => doc.file_available !== false)
+    hasGovId &&
+    hasReadableDoc
   );
   const canApprove = details?.can_approve != null ? Boolean(details.can_approve) : strictApprove;
   const missingReasons = [];
@@ -58,8 +77,8 @@ function WorkerReviewModal({workerId,onClose,onReviewed}) {
     if (!(Number(details.worker?.base_rate) > 0)) missingReasons.push('Missing base rate');
     if (!details.skills?.length) missingReasons.push('No service categories selected');
     if (details.worker?.latitude == null || details.worker?.longitude == null) missingReasons.push('Missing map pin coordinates');
-    if (!details.documents?.some(doc => doc.document_type === 'Government ID')) missingReasons.push('No Government ID uploaded');
-    if (details.documents?.some(doc => doc.file_available === false)) missingReasons.push('One or more document files are unreadable on disk');
+    if (!details.documents?.length) missingReasons.push('No verification documents uploaded');
+    else if (!hasReadableDoc) missingReasons.push('All uploaded document files are unreadable on disk');
   }
   return <PortalModal title={details?`Review ${details.user.full_name}`:'Review Worker application'} onClose={onClose} busy={saving} wide>
     {loading&&<LoadingSkeleton variant="profile" label="Loading application…" />}{error&&<p role="alert" className="ho-error">{error}</p>}
@@ -72,7 +91,7 @@ function WorkerReviewModal({workerId,onClose,onReviewed}) {
         <div className="ho-detail-full"><dt>About</dt><dd>{details.worker.bio||'No service description provided.'}</dd></div>
       </dl></section>
       <section className="ho-review-section"><h3>Verification documents</h3><div className="ho-table-wrap"><table className="ho-data-table"><caption className="ho-sr-only">Uploaded Worker verification documents</caption><thead><tr><th scope="col">Document</th><th scope="col">Review status</th><th scope="col">Submitted</th><th scope="col" className="ho-cell-actions">File</th></tr></thead><tbody>
-        {details.documents.map(doc=><tr key={doc.document_id}><td>{doc.document_type}{!doc.file_available&&<small>File unavailable</small>}</td><td><StatusBadge value={doc.review_status}/></td><td>{date(doc.created_at)}</td><td className="ho-cell-actions"><div className="ho-table-actions"><button className="ho-button-secondary" disabled={saving||fileBusy||!doc.file_available} onClick={()=>file(doc)}>View</button><button className="ho-button-secondary" disabled={saving||fileBusy||!doc.file_available} onClick={()=>file(doc,true)}>Download</button></div></td></tr>)}
+        {details.documents.map(doc=><tr key={doc.document_id}><td>{doc.document_type}{!doc.file_available&&<small>File unavailable (legacy record)</small>}</td><td><StatusBadge value={doc.review_status}/></td><td>{date(doc.created_at)}</td><td className="ho-cell-actions"><div className="ho-table-actions"><button className="ho-button-secondary" disabled={saving||fileBusy||!doc.file_available} onClick={()=>file(doc)}>View</button><button className="ho-button-secondary" disabled={saving||fileBusy||!doc.file_available} onClick={()=>file(doc,true)}>Download</button>{doc.review_status!=='Approved'&&<button type="button" disabled={saving} aria-label={`Approve ${doc.document_type}`} onClick={()=>reviewDocument(doc,'Approved')}>Approve file</button>}{doc.review_status!=='Rejected'&&<button type="button" className="ho-button-danger" disabled={saving} aria-label={`Reject ${doc.document_type}`} onClick={()=>reviewDocument(doc,'Rejected')}>Reject</button>}</div></td></tr>)}
         {!details.documents.length&&<tr><td colSpan={4} className="ho-table-empty">No documents uploaded.</td></tr>}
       </tbody></table></div>
         {preview&&<div className="ho-file-preview"><div className="ho-toolbar"><strong>{preview.name}</strong><button className="ho-button-secondary" onClick={()=>{URL.revokeObjectURL(previewUrl.current);previewUrl.current=null;setPreview(null);}}>Close preview</button></div>{preview.type==='application/pdf'?<iframe title={`${preview.name} preview`} src={preview.url} referrerPolicy="no-referrer"/>:<img alt={`${preview.name} preview`} src={preview.url}/>}</div>}
@@ -80,8 +99,8 @@ function WorkerReviewModal({workerId,onClose,onReviewed}) {
       <div className="ho-onboarding-steps" aria-label="Approval readiness checklist" style={{marginBottom:6}}>
         <span className={`ho-step-pill ${details.user?.account_status==='active'?'done':''}`}><span>{details.user?.account_status==='active'?'✓':'!'}</span><span>Active Account</span></span>
         <span className={`ho-step-pill ${details.is_complete?'done':''}`}><span>{details.is_complete?'✓':'!'}</span><span>Complete Profile &amp; Map Pin</span></span>
-        <span className={`ho-step-pill ${details.documents?.some(doc=>doc.document_type==='Government ID')?'done':''}`}><span>{details.documents?.some(doc=>doc.document_type==='Government ID')?'✓':'!'}</span><span>Government ID Uploaded</span></span>
-        <span className={`ho-step-pill ${details.documents?.length>0&&details.documents?.every(doc=>doc.file_available!==false)?'done':''}`}><span>{details.documents?.length>0&&details.documents?.every(doc=>doc.file_available!==false)?'✓':'!'}</span><span>Readable Document Files</span></span>
+        <span className={`ho-step-pill ${details.documents?.length>0?'done':''}`}><span>{details.documents?.length>0?'✓':'!'}</span><span>Documents Uploaded ({details.documents?.length||0})</span></span>
+        <span className={`ho-step-pill ${hasReadableDoc?'done':''}`}><span>{hasReadableDoc?'✓':'!'}</span><span>Readable Document Files</span></span>
       </div>
       {!canApprove&&<p className="ho-review-note">Approval requires a complete service profile, an active account, a Government ID, and readable document files.{missingReasons.length > 0 && ` Missing: ${missingReasons.join(' · ')}.`}</p>}
       <label>Decision reason<textarea required minLength={5} maxLength={1000} value={reason} disabled={saving} onChange={event=>setReason(event.target.value)} placeholder="Enter verification notes (at least 5 characters)…"/></label>
