@@ -50,9 +50,40 @@ class AdminVerificationController extends Controller
             'review_status' => $document->review_status, 'reviewed_at' => $document->reviewed_at, 'created_at' => $document->created_at,
             'file_available' => Storage::disk('local')->exists($document->file_path)]);
 
-        return ['worker' => $worker->only(['worker_id', 'verification_status', 'bio', 'base_rate', 'operating_radius_km', 'years_experience', 'latitude', 'longitude', 'is_available']),
-            'user' => $user, 'skills' => $skills, 'documents' => $files, 'is_complete' => $worker->isComplete(),
-            'review_version' => hash('sha256', json_encode([$worker->getAttributes(), $user, $skills, $documents, $files]))];
+        $hasBio = trim((string) $worker->bio) !== '';
+        $hasRate = (float) $worker->base_rate > 0;
+        $hasRadius = (float) $worker->operating_radius_km >= 1;
+        $hasSkills = $skills->where('is_active', true)->isNotEmpty();
+        $hasCoordinates = $worker->latitude !== null && abs((float) $worker->latitude) <= 90
+            && $worker->longitude !== null && abs((float) $worker->longitude) <= 180;
+        $hasGovId = $files->contains('document_type', 'Government ID');
+        $hasAnyDoc = $files->isNotEmpty();
+        $allFilesReadable = $files->every(fn (array $doc): bool => (bool) $doc['file_available']);
+
+        $isComplete = $worker->isComplete();
+        $canApprove = $user && $user->account_status === 'active'
+            && $isComplete && $hasGovId && $allFilesReadable;
+
+        return [
+            'worker' => $worker->only(['worker_id', 'verification_status', 'bio', 'base_rate', 'operating_radius_km', 'years_experience', 'latitude', 'longitude', 'is_available']),
+            'user' => $user,
+            'skills' => $skills,
+            'documents' => $files,
+            'is_complete' => $isComplete,
+            'can_approve' => $canApprove,
+            'readiness' => [
+                'active_account' => $user && $user->account_status === 'active',
+                'has_bio' => $hasBio,
+                'has_rate' => $hasRate,
+                'has_radius' => $hasRadius,
+                'has_skills' => $hasSkills,
+                'has_coordinates' => $hasCoordinates,
+                'has_government_id' => $hasGovId,
+                'has_documents' => $hasAnyDoc,
+                'files_readable' => $allFilesReadable,
+            ],
+            'review_version' => hash('sha256', json_encode([$worker->getAttributes(), $user, $skills, $documents, $files])),
+        ];
     }
 
     public function show(Request $request, int $workerId): JsonResponse

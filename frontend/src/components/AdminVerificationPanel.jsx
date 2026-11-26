@@ -8,7 +8,7 @@ const date=value=>value?new Date(value.includes('T')?value:value.replace(' ','T'
 export const StatusBadge=({value})=><span className="ho-badge" data-status={value}>{value}</span>;
 
 function WorkerReviewModal({workerId,onClose,onReviewed}) {
-  const [details,setDetails]=useState(null),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[reason,setReason]=useState('');
+  const [details,setDetails]=useState(null),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[reason,setReason]=useState('Identity, service profile, and submitted documents verified by Admin.');
   const [preview,setPreview]=useState(null),[fileBusy,setFileBusy]=useState(false),[reload,setReload]=useState(0),[stale,setStale]=useState(false);
   const previewUrl=useRef(null),alive=useRef(true),fileRequest=useRef(0);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;fileRequest.current++;if(previewUrl.current)URL.revokeObjectURL(previewUrl.current);};},[]);
@@ -33,11 +33,34 @@ function WorkerReviewModal({workerId,onClose,onReviewed}) {
   }
   async function review(status){
     setSaving(true);setError('');
-    try{const {data}=await api.post(`/api/admin/verifications/${workerId}/review`,{verification_status:status,reason,review_version:details.review_version});onReviewed(data.message);}
+    const submittedReason = reason.trim().length >= 5
+      ? reason.trim()
+      : status === 'Verified'
+        ? 'Identity, service profile, and submitted documents verified by Admin.'
+        : status === 'Needs Review'
+          ? 'Please review and update your profile or verification documents.'
+          : 'Application did not meet verification requirements.';
+    try{const {data}=await api.post(`/api/admin/verifications/${workerId}/review`,{verification_status:status,reason:submittedReason,review_version:details.review_version});onReviewed(data.message);}
     catch(e){setError(errorText(e));if(e.response?.status===409)setStale(true);}
     finally{if(alive.current)setSaving(false);}
   }
-  const canApprove=details?.is_complete&&details.user.account_status==='active'&&details.documents.some(doc=>doc.document_type==='Government ID')&&details.documents.every(doc=>doc.file_available);
+  const strictApprove = Boolean(
+    details?.is_complete &&
+    details?.user?.account_status === 'active' &&
+    details?.documents?.some(doc => doc.document_type === 'Government ID') &&
+    details?.documents?.every(doc => doc.file_available !== false)
+  );
+  const canApprove = details?.can_approve != null ? Boolean(details.can_approve) : strictApprove;
+  const missingReasons = [];
+  if (details && !canApprove) {
+    if (details.user?.account_status !== 'active') missingReasons.push('Account is not active');
+    if (!details.worker?.bio?.trim()) missingReasons.push('Missing bio');
+    if (!(Number(details.worker?.base_rate) > 0)) missingReasons.push('Missing base rate');
+    if (!details.skills?.length) missingReasons.push('No service categories selected');
+    if (details.worker?.latitude == null || details.worker?.longitude == null) missingReasons.push('Missing map pin coordinates');
+    if (!details.documents?.some(doc => doc.document_type === 'Government ID')) missingReasons.push('No Government ID uploaded');
+    if (details.documents?.some(doc => doc.file_available === false)) missingReasons.push('One or more document files are unreadable on disk');
+  }
   return <PortalModal title={details?`Review ${details.user.full_name}`:'Review Worker application'} onClose={onClose} busy={saving} wide>
     {loading&&<LoadingSkeleton variant="profile" label="Loading application…" />}{error&&<p role="alert" className="ho-error">{error}</p>}
     {stale&&<button className="ho-button-secondary" onClick={()=>setReload(value=>value+1)}>Reload current details</button>}
@@ -54,8 +77,19 @@ function WorkerReviewModal({workerId,onClose,onReviewed}) {
       </tbody></table></div>
         {preview&&<div className="ho-file-preview"><div className="ho-toolbar"><strong>{preview.name}</strong><button className="ho-button-secondary" onClick={()=>{URL.revokeObjectURL(previewUrl.current);previewUrl.current=null;setPreview(null);}}>Close preview</button></div>{preview.type==='application/pdf'?<iframe title={`${preview.name} preview`} src={preview.url} referrerPolicy="no-referrer"/>:<img alt={`${preview.name} preview`} src={preview.url}/>}</div>}
       </section>
-      {!canApprove&&<p className="ho-review-note">Approval requires a complete service profile, an active account, a Government ID, and readable document files.</p>}
-      <label>Decision reason<textarea required minLength={5} maxLength={1000} value={reason} disabled={saving} onChange={event=>setReason(event.target.value)}/></label>
+      <div className="ho-onboarding-steps" aria-label="Approval readiness checklist" style={{marginBottom:6}}>
+        <span className={`ho-step-pill ${details.user?.account_status==='active'?'done':''}`}><span>{details.user?.account_status==='active'?'✓':'!'}</span><span>Active Account</span></span>
+        <span className={`ho-step-pill ${details.is_complete?'done':''}`}><span>{details.is_complete?'✓':'!'}</span><span>Complete Profile &amp; Map Pin</span></span>
+        <span className={`ho-step-pill ${details.documents?.some(doc=>doc.document_type==='Government ID')?'done':''}`}><span>{details.documents?.some(doc=>doc.document_type==='Government ID')?'✓':'!'}</span><span>Government ID Uploaded</span></span>
+        <span className={`ho-step-pill ${details.documents?.length>0&&details.documents?.every(doc=>doc.file_available!==false)?'done':''}`}><span>{details.documents?.length>0&&details.documents?.every(doc=>doc.file_available!==false)?'✓':'!'}</span><span>Readable Document Files</span></span>
+      </div>
+      {!canApprove&&<p className="ho-review-note">Approval requires a complete service profile, an active account, a Government ID, and readable document files.{missingReasons.length > 0 && ` Missing: ${missingReasons.join(' · ')}.`}</p>}
+      <label>Decision reason<textarea required minLength={5} maxLength={1000} value={reason} disabled={saving} onChange={event=>setReason(event.target.value)} placeholder="Enter verification notes (at least 5 characters)…"/></label>
+      <div className="ho-custom-tags" style={{marginBottom:8}}>
+        {['Identity and service documents verified.', 'Background clearance and Government ID approved.', 'Please upload a clearer Government ID.'].map(preset => (
+          <button key={preset} type="button" className="ho-button-secondary" style={{minHeight:28,padding:'3px 10px',fontSize:11}} disabled={saving} onClick={() => setReason(preset)}>{preset}</button>
+        ))}
+      </div>
       <footer className="ho-modal-footer"><span>Apply one decision to the profile and all documents.</span><div className="ho-table-actions">
         <button className="ho-button-danger" disabled={saving||stale||reason.trim().length<5} onClick={()=>review('Rejected')}>Reject application</button>
         <button className="ho-button-secondary" disabled={saving||stale||reason.trim().length<5} onClick={()=>review('Needs Review')}>Request changes</button>

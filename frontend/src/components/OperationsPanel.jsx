@@ -51,7 +51,11 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
     const version=++loadVersion.current;
     if(!background)setBusy(true);
     try {
-      const workerView = section === 'Active jobs' ? 'active' : section === 'Job requests' ? (workerFilter === 'open_posts' ? 'open_posts' : 'requests') : undefined;
+      const workerView = section === 'Active jobs'
+        ? 'active'
+        : section === 'Job requests'
+          ? (workerFilter === 'open_posts' ? 'open_posts' : workerFilter === 'all_open_posts' ? 'all_open_posts' : 'requests')
+          : undefined;
       const {data} = await api.get(endpoint, {signal,params: {page, ...(role === 'worker' ? {view: workerView} : {})}});
       if(signal?.aborted || version!==loadVersion.current)return;
       setError('');
@@ -107,7 +111,7 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
   if (!supported) return <section className="ho-card"><h2>Page not found</h2></section>;
   return <section className="ho-panel">
     {confirmation}
-    <div className="ho-toolbar"><div><h2>{preview?'Incoming requests':section}</h2>{role==='worker'&&section==='Job requests'&&!preview&&<p className="ho-muted">View direct client bookings and open job posts matching the service categories you offer.</p>}</div><div className="ho-actions">{role==='worker'&&section==='Job requests'&&!preview&&<div className="ho-sub-cycle-toggle" role="group" aria-label="Filter job requests"><button type="button" className={workerFilter==='all'?'active':''} onClick={()=>{setWorkerFilter('all');setPage(1);}}>All matching requests</button><button type="button" className={workerFilter==='open_posts'?'active':''} onClick={()=>{setWorkerFilter('open_posts');setPage(1);}}>Client job posts</button></div>}<button className="ho-button-secondary" disabled={busy} onClick={()=>load()}>Refresh</button>{preview&&<button onClick={onViewAll}>View all requests</button>}</div></div>
+    <div className="ho-toolbar"><div><h2>{preview?'Incoming requests':section}</h2>{role==='worker'&&section==='Job requests'&&!preview&&<p className="ho-muted">Browse the live Job Posts feed from clients. Claim or quote open posts that match the services you offer.</p>}</div><div className="ho-actions">{role==='worker'&&section==='Job requests'&&!preview&&<div className="ho-sub-cycle-toggle" role="group" aria-label="Filter job requests"><button type="button" className={workerFilter==='all'?'active':''} onClick={()=>{setWorkerFilter('all');setPage(1);}}>For my services</button><button type="button" className={workerFilter==='open_posts'?'active':''} onClick={()=>{setWorkerFilter('open_posts');setPage(1);}}>Matching open posts</button><button type="button" className={workerFilter==='all_open_posts'?'active':''} onClick={()=>{setWorkerFilter('all_open_posts');setPage(1);}}>All client job posts</button></div>}<button className="ho-button-secondary" disabled={busy} onClick={()=>load()}>Refresh</button>{preview&&<button onClick={onViewAll}>View all requests</button>}</div></div>
     {role==='admin' && section==='Audit logs' && <button disabled={busy} onClick={exportAudit}>Export audit logs</button>}
     {error && <p className="ho-error" role="alert">{error}</p>}
     {notice && <p className="ho-success" role="status">{notice}</p>}
@@ -124,21 +128,51 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
     </form>}
     {role==='admin'&&section==='Audit logs'?<div className="ho-table-wrap"><table className="ho-data-table"><caption className="ho-sr-only">Audit logs</caption><thead><tr><th scope="col">Date</th><th scope="col">Administrator</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">Details</th></tr></thead><tbody>{rows.map(log=><tr key={log.log_id}><td>{new Date(log.created_at.includes('T')?log.created_at:log.created_at.replace(' ','T')+'Z').toLocaleString()}</td><td>{log.administrator}</td><td>{log.action_type}</td><td>{log.target_type} #{log.target_id}</td><td>{log.description}</td></tr>)}{!rows.length&&<tr><td colSpan={5} className="ho-table-empty">{busy?'Loading audit logs…':'No audit records found.'}</td></tr>}</tbody></table></div>:<div className="ho-list">
       {rows.length===0 && !busy && <div className="ho-card ho-empty"><h3>{role==='worker' && section==='Job requests'?'No pending requests':role==='worker' && section==='Active jobs'?'No active jobs':'No records found'}</h3><p>{role==='worker' && section==='Job requests'?'New requests assigned to your account will appear here.':role==='worker' && section==='Active jobs'?'Accepted requests will appear here.':'There are no records on this page.'}</p></div>}
-      {(preview?rows.slice(0,3):rows).map(j=><article key={j.request_id ?? j.worker_id ?? j.audit_id ?? j.log_id} className="ho-card">
+      {(preview?rows.slice(0,3):rows).map(j=>{
+        const posterName = role === 'client' ? j.worker_name : (j.client_name || 'Client');
+        const initials = String(posterName || 'U').split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase()).join('');
+        const canClaimPost = !j.is_open_post || j.matches_worker_skill !== false;
+        return <article key={j.request_id ?? j.worker_id ?? j.audit_id ?? j.log_id} className={`ho-card ${role==='worker' ? 'ho-fb-post' : ''}`}>
           {role!=='admin' && <>
-            <div className="ho-row-head">
-              <h3>#{j.request_id} — {role==='client'?j.worker_name:j.client_name}</h3>
-              {j.is_open_post && <span className="ho-badge ho-badge-info">Open job post · Matches your {j.category_name} service</span>}
+            <header className="ho-fb-post-head">
+              <div className="ho-rev-client">
+                <span className="ho-rev-avatar" aria-hidden="true">{initials}</span>
+                <div>
+                  <h3>#{j.request_id} — {posterName}</h3>
+                  <small>📍 {j.service_address} · 🗓 {new Date(j.scheduled_date).toLocaleString()}</small>
+                </div>
+              </div>
+              <div className="ho-fb-post-badges">
+                {j.category_name && <span className="ho-badge ho-badge-info">{j.category_name}</span>}
+                {j.is_open_post ? (
+                  <span className="ho-open-post-tag">
+                    {j.matches_worker_skill === false ? `Open post (${j.category_name})` : `🔔 Open job post · Matches your ${j.category_name} service`}
+                  </span>
+                ) : (
+                  <span className="ho-open-post-tag">Direct booking</span>
+                )}
+              </div>
+            </header>
+            <p className="ho-sr-only">{requestDetail(j)}</p>
+            <div className="ho-fb-post-body">
+              <p>{j.job_description}</p>
             </div>
-            <p>{requestDetail(j)}</p><p>{j.job_description}</p><strong>Status: {j.status}</strong>
+            <div className="ho-fb-post-meta">
+              <div><span>Service:</span><strong>{j.category_name}</strong></div>
+              <div><span>{j.quote_status === 'Accepted' ? 'Agreed amount:' : 'Budget / Estimate:'}</span><strong>{money(j.total_amount)}</strong></div>
+              <div><span>Status:</span><strong>Status: {j.status}</strong></div>
+            </div>
             {j.quote_status && j.quote_status !== 'Legacy' && <div className="ho-quote"><p>Quote: <strong>{j.quote_status}</strong>{j.quoted_amount != null && ` · ${money(j.quoted_amount)}`}</p>{j.quote_notes && <p>{j.quote_notes}</p>}
               {role === 'client' && j.quote_status === 'Proposed' && ['Pending','Accepted'].includes(j.status) && <button disabled={busy} onClick={() => act('post', `/api/client/requests/${j.request_id}/quote/accept`, {quote_version:j.quote_version})}>Accept quote of {money(j.quoted_amount)}</button>}
             </div>}
-            {role === 'worker' && !preview && ['Pending','Accepted'].includes(j.status) && <form className="ho-form" onSubmit={e => {e.preventDefault();act('put', `/api/worker/requests/${j.request_id}/quote`, {quoted_amount:Number(quotes[j.request_id]?.amount ?? j.quoted_amount ?? j.total_amount),quote_notes:quotes[j.request_id]?.notes ?? j.quote_notes ?? ''});}}>
-              <label>Quote amount (PHP)<input required type="number" min="1" max="1000000" step="0.01" value={quotes[j.request_id]?.amount ?? j.quoted_amount ?? j.total_amount} onChange={e => setQuotes(v => ({...v,[j.request_id]:{...v[j.request_id],amount:e.target.value}}))}/></label>
-              <label>Scope of work<textarea required minLength={5} maxLength={2000} value={quotes[j.request_id]?.notes ?? j.quote_notes ?? ''} onChange={e => setQuotes(v => ({...v,[j.request_id]:{...v[j.request_id],notes:e.target.value}}))}/></label><button disabled={busy}>Send quote</button>
+            {role === 'worker' && !preview && canClaimPost && ['Pending','Accepted'].includes(j.status) && <form className="ho-form ho-fb-quote-box" onSubmit={e => {e.preventDefault();act('put', `/api/worker/requests/${j.request_id}/quote`, {quoted_amount:Number(quotes[j.request_id]?.amount ?? j.quoted_amount ?? j.total_amount),quote_notes:quotes[j.request_id]?.notes ?? j.quote_notes ?? ''});}}>
+              <div className="ho-field-grid2">
+                <label>Quote amount (PHP)<input required type="number" min="1" max="1000000" step="0.01" value={quotes[j.request_id]?.amount ?? j.quoted_amount ?? j.total_amount} onChange={e => setQuotes(v => ({...v,[j.request_id]:{...v[j.request_id],amount:e.target.value}}))}/></label>
+                <label>Scope of work<textarea required minLength={5} maxLength={2000} placeholder="State what is included in your quote…" value={quotes[j.request_id]?.notes ?? j.quote_notes ?? ''} onChange={e => setQuotes(v => ({...v,[j.request_id]:{...v[j.request_id],notes:e.target.value}}))}/></label>
+              </div>
+              <div className="ho-actions"><button disabled={busy}>Send quote</button></div>
             </form>}
-            <div className="ho-actions">
+            <div className="ho-actions ho-fb-post-foot">
               {role==='client' && ['Pending','Accepted'].includes(j.status) && <button className="ho-button-danger" disabled={busy} onClick={()=>act('post',`/api/client/requests/${j.request_id}/cancel`)}>Cancel request</button>}
               {role==='client' && j.status==='Completed' && !j.submitted_rating && <>
                 <select aria-label="Rating" value={review[j.request_id]?.rating_score||5} onChange={e=>setReview(v=>({...v,[j.request_id]:{...v[j.request_id],rating_score:Number(e.target.value)}}))}>{[5,4,3,2,1].map(n=><option key={n} value={n}>{n} stars</option>)}</select>
@@ -146,13 +180,15 @@ export default function OperationsPanel({ role, section, preview=false, onViewAl
                 <button disabled={busy} onClick={()=>act('post',`/api/client/requests/${j.request_id}/review`,{rating_score:review[j.request_id]?.rating_score||5,review_comment:review[j.request_id]?.review_comment||''})}>Submit review</button>
               </>}
               {role==='client' && j.submitted_rating && <p>Your rating: {j.submitted_rating}/5</p>}
-              {role==='worker' && (j.status==='Pending' ? (j.is_open_post ? ['Accepted'] : ['Accepted','Declined']) : j.status==='Accepted' ? ['In Progress'] : j.status==='In Progress' ? ['Completed']:[]).map(status=><button className={status==='Declined'?'ho-button-danger':''} disabled={busy || (status==='In Progress' && !['Legacy','Accepted'].includes(j.quote_status))} key={status} onClick={()=>act('patch',`/api/worker/requests/${j.request_id}/status`,{status})}>{status === 'Accepted' ? 'Accept request' : status === 'Declined' ? 'Decline request' : status === 'In Progress' ? 'Start work' : 'Complete job'}</button>)}
+              {role==='worker' && !canClaimPost && <span className="ho-muted">Add {j.category_name} in Profile &amp; services to claim this job post.</span>}
+              {role==='worker' && canClaimPost && (j.status==='Pending' ? (j.is_open_post ? ['Accepted'] : ['Accepted','Declined']) : j.status==='Accepted' ? ['In Progress'] : j.status==='In Progress' ? ['Completed']:[]).map(status=><button className={status==='Declined'?'ho-button-danger':''} disabled={busy || (status==='In Progress' && !['Legacy','Accepted'].includes(j.quote_status))} key={status} onClick={()=>act('patch',`/api/worker/requests/${j.request_id}/status`,{status})}>{status === 'Accepted' ? 'Accept request' : status === 'Declined' ? 'Decline request' : status === 'In Progress' ? 'Start work' : 'Complete job'}</button>)}
             </div>
           </>}
           {role==='admin' && section==='Audit logs' && <>
             <h3>{j.action_type} — {j.administrator}</h3><p>{j.description}</p><small>{j.created_at}</small>
           </>}
-        </article>)}
+        </article>;
+      })}
     </div>}
     {!preview&&<nav className="ho-pagination" aria-label="Records pagination"><button className="ho-button-secondary" disabled={page <= 1 || busy} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page}</span><button className="ho-button-secondary" disabled={!hasNext || busy} onClick={() => setPage(page + 1)}>Next</button></nav>}
   </section>;

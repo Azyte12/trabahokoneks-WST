@@ -17,6 +17,7 @@ export default function WorkerOnboardingPanel() {
   const [pickingLocation, setPickingLocation] = useState(false);
   const [modal, setModal] = useState(null);
   const [activeTab, setActiveTab] = useState('overview');
+  const hasInitializedDocType = useRef(false);
   const sectionRefs = {
     overview: useRef(null),
     services: useRef(null),
@@ -39,6 +40,11 @@ export default function WorkerOnboardingPanel() {
     });
     setOtherChecked(false);
     setOtherSkillsText('');
+    if (!hasInitializedDocType.current) {
+      hasInitializedDocType.current = true;
+      const hasGovId = (data.documents || []).some(d => d.document_type === 'Government ID');
+      setDocumentType(hasGovId ? 'Background clearance' : 'Government ID');
+    }
   }, []);
 
   useEffect(() => {

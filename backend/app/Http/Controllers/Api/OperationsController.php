@@ -264,7 +264,7 @@ class OperationsController extends Controller
         $workerId = $this->workerId($request);
         $workerCategoryIds = DB::table('worker_skills')->where('worker_id', $workerId)->pluck('category_id')->all();
 
-        $data = $request->validate(['view' => ['nullable', Rule::in(['requests', 'active', 'open_posts'])]]);
+        $data = $request->validate(['view' => ['nullable', Rule::in(['requests', 'active', 'open_posts', 'all_open_posts'])]]);
         $query = DB::table('service_requests as sr')
             ->join('client_profiles as cp', 'cp.client_id', '=', 'sr.client_id')
             ->join('users as u', 'u.user_id', '=', 'cp.user_id')
@@ -272,6 +272,8 @@ class OperationsController extends Controller
             ->select('sr.*', 'u.full_name as client_name', 'sc.category_name');
         if (($data['view'] ?? null) === 'active') {
             $query->where('sr.worker_id', $workerId)->whereIn('sr.status', ['Accepted', 'In Progress']);
+        } elseif (($data['view'] ?? null) === 'all_open_posts') {
+            $query->whereNull('sr.worker_id')->where('sr.status', 'Pending');
         } elseif (($data['view'] ?? null) === 'open_posts') {
             $query->whereNull('sr.worker_id')->where('sr.status', 'Pending');
             if ($workerCategoryIds !== []) {
@@ -299,9 +301,10 @@ class OperationsController extends Controller
             });
         }
 
-        return $query->orderByDesc('sr.created_at')->orderByDesc('sr.request_id')->paginate(10)->through(function ($job) {
+        return $query->orderByDesc('sr.created_at')->orderByDesc('sr.request_id')->paginate(10)->through(function ($job) use ($workerCategoryIds) {
             $job->scheduled_date = CarbonImmutable::parse($job->scheduled_date, 'UTC')->toIso8601String();
             $job->is_open_post = $job->worker_id === null;
+            $job->matches_worker_skill = in_array((int) $job->category_id, array_map('intval', $workerCategoryIds), true);
 
             return $job;
         });

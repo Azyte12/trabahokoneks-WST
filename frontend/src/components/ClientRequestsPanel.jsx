@@ -31,14 +31,98 @@ export default function ClientRequestsPanel({ mode = 'all' }){
     try{const response=await api.post(`/api/client/requests/${selected.request_id}/${action}`,payload);setNotice(response.data.message);setSelected(null);await load();}
     catch(e){setError(errorText(e));}finally{setBusy(false);setSaving(false);}
   }
-  return <section className="ho-panel"><div className="ho-toolbar"><div><h2>{isJobBoard ? 'Job requests board' : 'My requests'}</h2>{isJobBoard && <p className="ho-muted">Post open job requests to notify matching workers by service category, and track posted jobs across the community.</p>}</div><div className="ho-actions"><button className="ho-button-secondary" disabled={busy} onClick={()=>load()}>Refresh</button><button type="button" className={isJobBoard ? '' : 'ho-button-secondary'} onClick={()=>setPostingJob(true)}>+ Post a job request</button><button className={isJobBoard ? 'ho-button-secondary' : ''} onClick={()=>navigate('/client/dashboard')}>Find a Worker</button></div></div>
+  return <section className="ho-panel"><div className="ho-toolbar"><div><h2>{isJobBoard ? 'Job requests feed' : 'My requests'}</h2>{isJobBoard && <p className="ho-muted">Community job board — post what you need done so matching workers are notified and can claim or quote your job.</p>}</div><div className="ho-actions"><button className="ho-button-secondary" disabled={busy} onClick={()=>load()}>Refresh</button><button type="button" className={isJobBoard ? '' : 'ho-button-secondary'} onClick={()=>setPostingJob(true)}>+ Post a job request</button><button className={isJobBoard ? 'ho-button-secondary' : ''} onClick={()=>navigate('/client/dashboard')}>Find a Worker</button></div></div>
     {confirmation}
     {postingJob&&<ClientPostJobDialog onClose={()=>setPostingJob(false)} onPosted={res=>{setPostingJob(false);setNotice(res?.message||'Job request posted!');load();}}/>}
     {error&&!selected&&<p role="alert" className="ho-error">{error}</p>}{notice&&<p role="status" className="ho-success">{notice}</p>}
-    <div className="ho-table-wrap" aria-busy={busy}><table className="ho-data-table"><caption className="ho-sr-only">Client service requests</caption><thead><tr><th scope="col">Request</th>{isJobBoard && <th scope="col">Posted by</th>}<th scope="col">Worker</th><th scope="col">Service</th><th scope="col">Schedule</th><th scope="col">Amount</th><th scope="col">Quote</th><th scope="col">Status</th><th scope="col" className="ho-cell-actions">Action</th></tr></thead><tbody>
-      {(data?.data||[]).map(row=><tr key={row.request_id}><td>#{row.request_id}{row.is_open_post && <small className="ho-open-post-tag">Open post</small>}</td>{isJobBoard && <td>{row.client_name || 'Client'}{row.is_own_post && <small>You</small>}</td>}<td><strong>{row.worker_name}</strong></td><td>{row.category_name}</td><td>{new Date(row.scheduled_date).toLocaleString()}</td><td>{money(row.total_amount)}{!['Legacy','Accepted'].includes(row.quote_status)&&<small>Estimate</small>}</td><td>{row.quote_status==='Legacy'?'—':row.quote_status}</td><td><StatusBadge value={row.status}/></td><td className="ho-cell-actions">{(row.is_own_post !== false) ? <button className="ho-button-secondary" disabled={busy} aria-label={`View request ${row.request_id}`} onClick={()=>{setSelected(row);setRating(5);setComment('');setError('');}}>View</button> : <span className="ho-muted">Open post</span>}</td></tr>)}
-      {!data?.data?.length&&(busy?<SkeletonTableRows columns={isJobBoard ? 9 : 8} label="Loading requests…" />:<tr><td colSpan={isJobBoard ? 9 : 8} className="ho-table-empty">{isJobBoard ? 'No open job request posts yet. Click "+ Post a job request" to broadcast a job to matching workers.' : 'No requests yet. Choose a Worker to make a booking.'}</td></tr>)}
+    {isJobBoard ? (
+      <div className="ho-fb-feed">
+        <div className="ho-fb-composer" onClick={() => setPostingJob(true)} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPostingJob(true); } }}>
+          <span className="ho-rev-avatar" aria-hidden="true">＋</span>
+          <div className="ho-fb-composer-prompt">What service or repair do you need help with today? Post a job to notify workers…</div>
+          <button type="button" onClick={e => { e.stopPropagation(); setPostingJob(true); }}>Post job</button>
+        </div>
+
+        {(data?.data || []).map(row => {
+          const posterName = row.client_name || 'Hanaply Client';
+          const initials = String(posterName).split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase()).join('') || 'C';
+          return (
+            <article key={row.request_id} className="ho-card ho-fb-post">
+              <header className="ho-fb-post-head">
+                <div className="ho-rev-client">
+                  <span className="ho-rev-avatar" aria-hidden="true">{initials}</span>
+                  <div>
+                    <strong>
+                      {posterName}
+                      {row.is_own_post && <span className="ho-open-post-tag" style={{ marginLeft: 8 }}>Your post</span>}
+                    </strong>
+                    <small>
+                      Posted #{row.request_id} · 📍 {row.service_address} · 🗓 {new Date(row.scheduled_date).toLocaleString()}
+                    </small>
+                  </div>
+                </div>
+                <div className="ho-fb-post-badges">
+                  <span className="ho-badge ho-badge-info">{row.category_name}</span>
+                  <StatusBadge value={row.status} />
+                </div>
+              </header>
+
+              <div className="ho-fb-post-body">
+                <p>{row.job_description}</p>
+              </div>
+
+              <div className="ho-fb-post-meta">
+                <div>
+                  <span>Estimated budget / rate:</span>
+                  <strong>{money(row.total_amount)}</strong>
+                </div>
+                <div>
+                  <span>Assigned worker:</span>
+                  <strong>{row.worker_name}</strong>
+                </div>
+                <div>
+                  <span>Quote status:</span>
+                  <strong>{row.quote_status === 'Legacy' ? 'Standard' : row.quote_status}</strong>
+                </div>
+              </div>
+
+              <footer className="ho-fb-post-foot">
+                <span className="ho-muted">
+                  {row.is_open_post
+                    ? `🔔 Open to verified ${row.category_name} workers`
+                    : `✓ Claimed by ${row.worker_name}`}
+                </span>
+                {row.is_own_post !== false && (
+                  <div className="ho-table-actions">
+                    <button
+                      type="button"
+                      className="ho-button-secondary"
+                      disabled={busy}
+                      aria-label={`View request ${row.request_id}`}
+                      onClick={() => { setSelected(row); setRating(5); setComment(''); setError(''); }}
+                    >
+                      Manage post
+                    </button>
+                  </div>
+                )}
+              </footer>
+            </article>
+          );
+        })}
+
+        {!data?.data?.length && !busy && (
+          <div className="ho-card ho-empty">
+            <h3>No open job posts yet</h3>
+            <p>Click &ldquo;+ Post a job request&rdquo; above to share a job on the board and automatically notify matching workers.</p>
+          </div>
+        )}
+      </div>
+    ) : (
+    <div className="ho-table-wrap" aria-busy={busy}><table className="ho-data-table"><caption className="ho-sr-only">Client service requests</caption><thead><tr><th scope="col">Request</th><th scope="col">Worker</th><th scope="col">Service</th><th scope="col">Schedule</th><th scope="col">Amount</th><th scope="col">Quote</th><th scope="col">Status</th><th scope="col" className="ho-cell-actions">Action</th></tr></thead><tbody>
+      {(data?.data||[]).map(row=><tr key={row.request_id}><td>#{row.request_id}{row.is_open_post && <small className="ho-open-post-tag">Open post</small>}</td><td><strong>{row.worker_name}</strong></td><td>{row.category_name}</td><td>{new Date(row.scheduled_date).toLocaleString()}</td><td>{money(row.total_amount)}{!['Legacy','Accepted'].includes(row.quote_status)&&<small>Estimate</small>}</td><td>{row.quote_status==='Legacy'?'—':row.quote_status}</td><td><StatusBadge value={row.status}/></td><td className="ho-cell-actions"><button className="ho-button-secondary" disabled={busy} aria-label={`View request ${row.request_id}`} onClick={()=>{setSelected(row);setRating(5);setComment('');setError('');}}>View</button></td></tr>)}
+      {!data?.data?.length&&(busy?<SkeletonTableRows columns={8} label="Loading requests…" />:<tr><td colSpan={8} className="ho-table-empty">No requests yet. Choose a Worker to make a booking.</td></tr>)}
     </tbody></table></div>
+    )}
     <nav className="ho-pagination" aria-label="Client requests pagination"><span>{data?.from||0}–{data?.to||0} of {data?.total||0}</span><button className="ho-button-secondary" disabled={page<=1||busy} onClick={()=>setPage(page-1)}>Previous</button><span>Page {page} of {data?.last_page||1}</span><button className="ho-button-secondary" disabled={!data?.next_page_url||busy} onClick={()=>setPage(page+1)}>Next</button></nav>
     {selected&&<PortalModal title={`Request #${selected.request_id} · ${selected.worker_name}`} onClose={()=>setSelected(null)} busy={saving} wide>
       {error&&<p role="alert" className="ho-error">{error}</p>}<div className="ho-review-heading"><StatusBadge value={selected.status}/><span>{selected.category_name}</span></div>
